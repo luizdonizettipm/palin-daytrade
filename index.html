@@ -486,6 +486,7 @@ td{font-family:var(--mono);font-size:.78rem;padding:.65rem 1rem;vertical-align:m
 
   <div class="sb-sec" id="sb-sec-metodo2">Método 2</div>
   <div class="sb-item"    id="n-metodo2"    onclick="nav('metodo2')"><span class="sb-icon">🚀</span>Minha Aprovação</div>
+  <div class="sb-item"    id="n-metodo2saque" onclick="nav('metodo2saque')"><span class="sb-icon">💸</span>Solicitar Saque</div>
 
   <div class="sb-sec">Sistema</div>
   <div class="sb-item"    id="n-perfil" onclick="nav('perfil')"><span class="sb-icon">👤</span>Meu Perfil</div>
@@ -916,11 +917,30 @@ td{font-family:var(--mono);font-size:.78rem;padding:.65rem 1rem;vertical-align:m
       <div class="pg-title">🧭 Método 2 — Gestão de Participantes</div>
       <div class="pg-sub">Aprovação, acompanhamento e parâmetros por participante</div>
     </div>
-    <button class="btn btn-p btn-sm" onclick="openAddMetodo2Participant()">+ Novo Participante</button>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+      <button class="btn btn-g btn-sm" onclick="openM2Import()">📥 Importar resultado</button>
+      <button class="btn btn-p btn-sm" onclick="openAddMetodo2Participant()">+ Novo Participante</button>
+    </div>
   </div>
 
   <div class="trader-grid" id="m2a-grid"></div>
   <div id="m2a-empty" style="display:none;padding:2rem;text-align:center;font-family:var(--mono);font-size:.72rem;color:var(--tx3)">Nenhum participante cadastrado ainda</div>
+
+  <div class="sec" style="margin-top:1.25rem">
+    <div class="sec-title">💸 Solicitações de saque</div>
+    <div id="m2a-saques"></div>
+  </div>
+</div>
+
+<!-- MÉTODO 2 — SOLICITAR SAQUE -->
+<div class="pg" id="page-metodo2saque">
+  <div class="pg-head">
+    <div>
+      <div class="pg-title">💸 Solicitar Saque</div>
+      <div class="pg-sub">O saque só é liberado após aprovação do gestor</div>
+    </div>
+  </div>
+  <div id="m2s-body"></div>
 </div>
 
 <!-- DIÁRIO -->
@@ -1456,6 +1476,26 @@ td{font-family:var(--mono);font-size:.78rem;padding:.65rem 1rem;vertical-align:m
   </div>
 </div>
 
+<!-- MÉTODO 2 — IMPORTAR RESULTADO PELO GESTOR -->
+<div class="mbk" id="m2imp-modal">
+  <div class="mdl" style="max-width:640px;max-height:88vh;overflow-y:auto">
+    <div class="mdl-title">📥 Importar resultado — Método 2</div>
+    <div style="display:flex;flex-direction:column;gap:.85rem">
+      <div class="frow">
+        <div class="fg" style="flex:2"><label>Participante</label><select id="m2imp-user" onchange="m2ImpUserChange()"></select></div>
+        <div class="fg" style="flex:1"><label>Conta</label><select id="m2imp-acct" onchange="m2ImpRefresh()"><option value="demo">Demo</option><option value="real">Real</option></select></div>
+      </div>
+      <div class="fg"><label>Relatório do Profit (CSV)</label><input type="file" id="m2imp-file" accept=".csv,.txt" onchange="m2ImpFile(this)"></div>
+      <div id="m2imp-status" style="display:none;font-family:var(--mono);font-size:.72rem;padding:.6rem .75rem;border-radius:var(--r)"></div>
+      <div id="m2imp-preview"></div>
+    </div>
+    <div class="mdl-foot">
+      <button class="btn btn-g" onclick="closeM2Import()">Cancelar</button>
+      <button class="btn btn-t" id="m2imp-btn" onclick="m2ImpConfirm()" disabled>Importar</button>
+    </div>
+  </div>
+</div>
+
 <!-- MÉTODO 2 — PARTICIPANT MODAL (Admin) -->
 <div class="mbk" id="m2-modal">
   <div class="mdl">
@@ -1487,6 +1527,13 @@ td{font-family:var(--mono);font-size:.78rem;padding:.65rem 1rem;vertical-align:m
           </select>
         </div>
         <div class="fg" style="flex:1"><label>Fase / rótulo</label><input type="text" id="m2-fase-label" placeholder="ex: Fase 1 — Simulador" maxlength="60"></div>
+      </div>
+      <div style="border:1px dashed var(--b2);border-radius:var(--r);padding:.75rem;display:flex;flex-direction:column;gap:.6rem">
+        <label style="display:flex;gap:.5rem;align-items:center;font-family:var(--mono);font-size:.74rem;cursor:pointer"><input type="checkbox" id="m2-eod" onchange="m2EodToggle()"> Stop máximo EOD (piso acompanha o saldo do fechamento do dia)</label>
+        <div id="m2-eod-box" style="display:none">
+          <div class="fg"><label>Colchão (R$) — o piso trava em capital inicial + colchão e esse valor não pode ser sacado</label><input type="number" id="m2-eod-colchao" step="50" min="0" value="750" oninput="m2EodToggle()"></div>
+          <div id="m2-eod-hint" style="font-family:var(--mono);font-size:.64rem;color:var(--tx3);margin-top:.35rem"></div>
+        </div>
       </div>
       <div class="fg"><label>Observação (opcional)</label><input type="text" id="m2-obs" placeholder="notas internas" maxlength="160"></div>
     </div>
@@ -1764,6 +1811,7 @@ td{font-family:var(--mono);font-size:.78rem;padding:.65rem 1rem;vertical-align:m
   <button class="mnbtn"    id="mn-estudos" onclick="nav('estudos');mnavSel(this)"><span class="mi">📚</span>Estudos</button>
   <button class="mnbtn"    id="mn-metodo2admin" onclick="nav('metodo2admin');mnavSel(this)"><span class="mi">🧭</span>Método 2</button>
   <button class="mnbtn"    id="mn-metodo2" onclick="nav('metodo2');mnavSel(this)"><span class="mi">🚀</span>Aprovação</button>
+  <button class="mnbtn"    id="mn-metodo2saque" onclick="nav('metodo2saque');mnavSel(this)"><span class="mi">💸</span>Saque</button>
   <button class="mnbtn"    id="mn-config"    onclick="nav('config');mnavSel(this)"><span class="mi">⚙️</span>Cfg</button>
 </div>
 <div id="toast"></div>
@@ -1959,6 +2007,7 @@ function nav(page){
   else if(page==='cadastros')renderCadastros();
   else if(page==='metodo2')renderMetodo2();
   else if(page==='metodo2admin')renderMetodo2Admin();
+  else if(page==='metodo2saque')renderMetodo2Saque();
 }
 function mnavSel(el){document.querySelectorAll('.mnbtn').forEach(function(b){b.classList.remove('on');});el.classList.add('on');}
 // TODAY
@@ -3834,6 +3883,7 @@ var PERFIL_FIELDS=[
   {k:'email_contato',label:'E-mail de contato',type:'text',edit:'operador',grp:'pessoal'},
   {k:'data_nascimento',label:'Data de nascimento',type:'date',edit:'operador',grp:'pessoal'},
   {k:'cidade',label:'Cidade / UF',type:'text',edit:'operador',grp:'pessoal'},
+  {k:'chave_pix',label:'Chave PIX (para saques)',type:'text',edit:'operador',grp:'pessoal',ph:'CPF, e-mail, telefone ou chave aleatória'},
   {k:'emergencia_nome',label:'Contato de emergência — nome',type:'text',edit:'operador',grp:'pessoal'},
   {k:'emergencia_tel',label:'Contato de emergência — telefone',type:'text',edit:'operador',grp:'pessoal'}
 ];
@@ -6479,7 +6529,7 @@ var ROLE_PAGES = {
   diretor: ['mesa','metas','diario','pnl','news','estudos','exportmesa','certificados','perfil'],
   apuracao: ['today','history','analytics','stats','mesa','metas','diario','pnl','news','estudos','exportmesa','perfil'],
   viewer:  ['news','estudos'],
-  metodo2: ['today','history','pnl','estudos','metodo2','perfil']
+  metodo2: ['today','history','pnl','estudos','metodo2','metodo2saque','perfil']
 };
 
 // Nav items to show per role
@@ -6489,7 +6539,7 @@ var ROLE_NAV = {
   diretor: ['mesa','metas','diario','pnl','news','estudos','exportmesa','certificados','perfil'],
   apuracao: ['today','history','analytics','stats','mesa','metas','diario','pnl','news','estudos','exportmesa','perfil'],
   viewer:  ['news','estudos'],
-  metodo2: ['today','history','pnl','estudos','metodo2','perfil']
+  metodo2: ['today','history','pnl','estudos','metodo2','metodo2saque','perfil']
 };
 
 function isDirLike(r){r=r||getRole();return r==='diretor'||r==='apuracao';}
@@ -6505,7 +6555,7 @@ function canAccess(page){
 function applyRoleUI(){
   var role = getRole();
   var allowedNav = ROLE_NAV[role] || ROLE_NAV.trader;
-  var allNavIds = ['today','history','analytics','stats','mesa','metas','diario','pnl','news','estudos','metodo2','metodo2admin','exportmesa','certificados','perfil','export','config'];
+  var allNavIds = ['today','history','analytics','stats','mesa','metas','diario','pnl','news','estudos','metodo2','metodo2saque','metodo2admin','exportmesa','certificados','perfil','export','config'];
 
   // Show/hide sidebar items
   allNavIds.forEach(function(id){
@@ -7437,6 +7487,8 @@ var metodo2Own = null;        // registro do próprio participante logado (role=
 var metodo2AdminList = [];    // lista de participantes (visão do gestor)
 var metodo2AdminOpsCache = {}; // metodo2AdminOpsCache[userId][account_type] = [ops]
 var metodo2EditId = null;
+var metodo2OwnSaques = [];     // saques do próprio participante
+var metodo2AdminSaques = [];   // saques de todos (visão do gestor)
 
 function metodo2AccountAllowed(acct){
   if(!metodo2Own) return acct==='demo';
@@ -7471,12 +7523,30 @@ function loadMetodo2Own(callback){
   if(!supabase||!currentUser){ if(callback)callback(); return; }
   supabase.from('metodo2_participantes').select('*').eq('user_id',currentUser.id).maybeSingle().then(function(res){
     metodo2Own = res.data || null;
-    if(callback) callback();
+    supabase.from('metodo2_saques').select('*').eq('user_id',currentUser.id).order('solicitado_em',{ascending:false}).then(function(r2){
+      metodo2OwnSaques = (r2&&!r2.error&&r2.data)?r2.data:[];
+      if(callback) callback();
+    });
   });
 }
 
 // Calcula progresso: soma resultado (R$) dos ops do período dentro da janela do ciclo
-function metodo2CalcProgress(p, ops){
+// ── Stop máximo EOD (trailing) ─────────────────────────────────────────
+// Piso sobe conforme o saldo do FECHAMENTO do dia (nunca intradiário) mantendo a
+// distância em R$ do stop máximo; trava em capital inicial + colchão (ex.: 10.000 + 750).
+// Saque aprovado: saldo é debitado e o piso volta ao original (capital inicial − stop).
+var M2_FECHAMENTO_MIN = 18*60+30;   // após 18:30 o dia de hoje conta como fechado
+function m2LocalDate(d){d=d||new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function m2SaqueDate(s){return s&&s.decidido_em?m2LocalDate(new Date(s.decidido_em)):'';}
+function m2DiaFechado(d){
+  var t=m2LocalDate(); if(d<t) return true; if(d>t) return false;
+  var n=new Date(); return (n.getHours()*60+n.getMinutes())>=M2_FECHAMENTO_MIN;
+}
+function m2SaquesFor(list,userId,acct){
+  return (list||[]).filter(function(s){return s.user_id===userId && (!acct||s.account_type===acct);});
+}
+
+function metodo2CalcProgress(p, ops, saques){
   var capitalIni=parseFloat(p.capital_inicial)||0;
   var metaPct=parseFloat(p.meta_pct)||0;
   var stopDiarioPct=parseFloat(p.stop_diario_pct)||0;
@@ -7494,10 +7564,34 @@ function metodo2CalcProgress(p, ops){
   var resultado=0;
   periodOps.forEach(function(o){ resultado += o.tipo==='GAIN'?(o.val||0):-(o.val||0); });
 
-  var capitalAtual=capitalIni+resultado;
+  // ── EOD ──
+  var eod=!!p.eod_ativo;
+  var colchao=(p.eod_colchao===null||p.eod_colchao===undefined||p.eod_colchao==='')?750:(parseFloat(p.eod_colchao)||0);
+  var stopMaxValor=capitalIni*stopMaxPct/100;
+  var lock=capitalIni+colchao;
+  var saquesOk=eod?(saques||[]).filter(function(x){return x.status==='aprovado'&&m2SaqueDate(x)>=fromStr;}):[];
+  var saquesPend=eod?(saques||[]).filter(function(x){return x.status==='pendente';}):[];
+  var totSaques=0; saquesOk.forEach(function(x){totSaques+=parseFloat(x.valor)||0;});
+  var totPend=0; saquesPend.forEach(function(x){totPend+=parseFloat(x.valor)||0;});
+
+  var capitalAtual=capitalIni+resultado-totSaques;
+  var pisoOrig=capitalIni-stopMaxValor;
+  var pisoR=pisoOrig, travado=false;
+  if(eod){
+    var resDia={}, saqDia={};
+    periodOps.forEach(function(o){ resDia[o.date]=(resDia[o.date]||0)+(o.tipo==='GAIN'?(o.val||0):-(o.val||0)); });
+    saquesOk.forEach(function(x){ var d=m2SaqueDate(x); saqDia[d]=(saqDia[d]||0)+(parseFloat(x.valor)||0); });
+    var dias={}; Object.keys(resDia).forEach(function(d){dias[d]=1;}); Object.keys(saqDia).forEach(function(d){dias[d]=1;});
+    var saldo=capitalIni, piso=pisoOrig;
+    Object.keys(dias).sort().forEach(function(d){
+      saldo += (resDia[d]||0) - (saqDia[d]||0);
+      if(saqDia[d]) piso=pisoOrig;                       // saque aprovado → volta ao piso original
+      if(m2DiaFechado(d)){ var cand=Math.min(lock,saldo-stopMaxValor); if(cand>piso) piso=cand; }
+    });
+    pisoR=piso; travado=(piso>=lock-0.005);
+  }
   var metaValor=capitalIni*metaPct/100;
   var pct=metaValor>0?Math.max(0,Math.round(resultado/metaValor*100)):0;
-  var pisoR=capitalIni-(capitalIni*stopMaxPct/100);
 
   // Resultado do dia atual, p/ checar stop diário
   var todayOpsList=(ops||[]).filter(function(o){return o.date===today();});
@@ -7508,17 +7602,20 @@ function metodo2CalcProgress(p, ops){
   var stopMaximoViolado = stopMaxPct>0 && capitalAtual <= pisoR;
   var metaAtingida = metaValor>0 && resultado>=metaValor;
 
-  var ddValor=Math.max(0,capitalIni-capitalAtual);
-  var stopMaxValor=capitalIni*stopMaxPct/100;
+  var folga=capitalAtual-pisoR;
+  var ddValor=eod?Math.max(0,stopMaxValor-folga):Math.max(0,capitalIni-capitalAtual);
   var usoDiarioPct=stopDiarioValor>0?Math.min(100,Math.max(0,-resultadoHoje)/stopDiarioValor*100):0;
   var usoMaxPct=stopMaxValor>0?Math.min(100,ddValor/stopMaxValor*100):0;
+  var sacavel=eod?Math.max(0,capitalAtual-lock-totPend):0;
   return {
     metaPct:metaPct, stopDiarioPct:stopDiarioPct, stopMaxPct:stopMaxPct, stopMaxValor:stopMaxValor, ddValor:ddValor,
     usoDiarioPct:usoDiarioPct, usoMaxPct:usoMaxPct, dataInicio:dataInicio, periodOps:periodOps,
     capitalIni:capitalIni, resultado:resultado, capitalAtual:capitalAtual,
     metaValor:metaValor, pct:Math.min(pct,999), diasRestantes:diasRestantes, prazoDias:prazoDias,
     pisoR:pisoR, stopDiarioValor:stopDiarioValor, resultadoHoje:resultadoHoje,
-    stopDiarioViolado:stopDiarioViolado, stopMaximoViolado:stopMaximoViolado, metaAtingida:metaAtingida
+    stopDiarioViolado:stopDiarioViolado, stopMaximoViolado:stopMaximoViolado, metaAtingida:metaAtingida,
+    eod:eod, colchao:colchao, lock:lock, travado:travado, folga:folga, pisoOrig:pisoOrig,
+    totSaques:totSaques, totPend:totPend, sacavel:sacavel
   };
 }
 
@@ -7532,7 +7629,14 @@ function m2LimitsHtml(c){
   var h='';
   h+=m2Bar('🎯 Meta '+c.metaPct+'%',(c.resultado>=0?'+':'')+fmtR(c.resultado)+' / '+fmtR(c.metaValor)+' · '+c.pct+'%',c.pct,c.metaAtingida?'g':c.pct>70?'a':'p','Faltam '+fmtR(Math.max(0,c.metaValor-c.resultado))+' para a meta');
   h+=m2Bar('🛑 Stop diário '+c.stopDiarioPct+'%',fmtR(Math.min(0,c.resultadoHoje))+' / -'+fmtR(c.stopDiarioValor)+' · '+Math.round(c.usoDiarioPct)+'% usado',c.usoDiarioPct,c.stopDiarioViolado?'w':(c.usoDiarioPct>=60?'w':'a'),c.stopDiarioViolado?'⚠ ATINGIDO hoje':'Resultado de hoje: '+fmtR(c.resultadoHoje));
-  h+=m2Bar('⛔ Stop máximo '+c.stopMaxPct+'%','-'+fmtR(c.ddValor)+' / -'+fmtR(c.stopMaxValor)+' · '+Math.round(c.usoMaxPct)+'% usado',c.usoMaxPct,c.stopMaximoViolado?'w':(c.usoMaxPct>=60?'w':'a'),c.stopMaximoViolado?'⚠ ATINGIDO — piso '+fmtR(c.pisoR):'Piso de capital: '+fmtR(c.pisoR));
+  if(c.eod){
+    h+=m2Bar('⛔ Stop máximo EOD '+c.stopMaxPct+'%','Piso '+fmtR(c.pisoR)+' · folga '+fmtR(Math.max(0,c.folga))+' · '+Math.round(c.usoMaxPct)+'% usado',c.usoMaxPct,c.stopMaximoViolado?'w':(c.usoMaxPct>=60?'w':'a'),
+      c.stopMaximoViolado?'⚠ ATINGIDO — capital atual '+fmtR(c.capitalAtual)+' ≤ piso '+fmtR(c.pisoR)
+      :(c.travado?'🔒 Piso travado em '+fmtR(c.pisoR)+' (capital inicial + colchão de '+fmtR(c.colchao)+')'
+      :'📈 Piso acompanha o saldo do fechamento de cada dia · trava em '+fmtR(c.lock)));
+  } else {
+    h+=m2Bar('⛔ Stop máximo '+c.stopMaxPct+'%','-'+fmtR(c.ddValor)+' / -'+fmtR(c.stopMaxValor)+' · '+Math.round(c.usoMaxPct)+'% usado',c.usoMaxPct,c.stopMaximoViolado?'w':(c.usoMaxPct>=60?'w':'a'),c.stopMaximoViolado?'⚠ ATINGIDO — piso '+fmtR(c.pisoR):'Piso de capital: '+fmtR(c.pisoR));
+  }
   return h;
 }
 function m2OpsTableHtml(ops){
@@ -7557,13 +7661,14 @@ function openM2Detail(id){
   var p=null;metodo2AdminList.forEach(function(x){if(x.id===id)p=x;});if(!p)return;
   var acct=p.status==='aprovado'?'real':'demo';
   var ops=(metodo2AdminOpsCache[p.user_id]&&metodo2AdminOpsCache[p.user_id][acct])||[];
-  var c=metodo2CalcProgress(p,ops);
+  var c=metodo2CalcProgress(p,ops,m2SaquesFor(metodo2AdminSaques,p.user_id,acct));
   setText('m2d-title',(p.name||'')+' — '+(statusLabels2[p.status]||p.status)+' · '+acct.toUpperCase());
   var k='<div class="kgrid" style="margin-bottom:1rem">'+
     '<div class="kcard ka"><div class="klbl">Capital inicial</div><div class="kval">'+fmtR(c.capitalIni)+'</div></div>'+
     '<div class="kcard '+(c.resultado>=0?'kg':'ks')+'"><div class="klbl">Resultado do ciclo</div><div class="kval">'+(c.resultado>=0?'+':'')+fmtR(c.resultado)+'</div></div>'+
     '<div class="kcard kt"><div class="klbl">Capital atual</div><div class="kval">'+fmtR(c.capitalAtual)+'</div></div>'+
-    '<div class="kcard kw"><div class="klbl">Operações</div><div class="kval">'+c.periodOps.length+'</div></div></div>';
+    '<div class="kcard kw"><div class="klbl">Operações</div><div class="kval">'+c.periodOps.length+'</div></div>'+
+    (c.eod?'<div class="kcard ks"><div class="klbl">Piso EOD'+(c.travado?' 🔒':'')+'</div><div class="kval">'+fmtR(c.pisoR)+'</div></div><div class="kcard kg"><div class="klbl">Sacável</div><div class="kval">'+fmtR(c.sacavel)+'</div></div>':'')+'</div>';
   setHtml('m2d-body',k+m2LimitsHtml(c)+'<div style="font-family:var(--mono);font-size:.7rem;color:var(--tx2);margin:1rem 0 .4rem;text-transform:uppercase;letter-spacing:.08em">Operações do ciclo (desde '+fmtDate(c.dataInicio)+')</div>'+m2OpsTableHtml(c.periodOps));
   $id('m2d-modal').classList.add('show');
 }
@@ -7587,7 +7692,7 @@ function renderMetodo2(){
     var p=metodo2Own;
     var acct=metodo2AccountAllowed('real')?'real':'demo';
     var ops=JSON.parse(localStorage.getItem('dt_ops_'+acct)||'[]');
-    var c=metodo2CalcProgress(p,ops);
+    var c=metodo2CalcProgress(p,ops,m2SaquesFor(metodo2OwnSaques,p.user_id,acct));
 
     if(badge){
       badge.textContent=(statusLabels2[p.status]||p.status).toUpperCase();
@@ -7619,6 +7724,7 @@ function renderMetodo2(){
     kpis+='<div class="kcard '+(c.resultado>=0?'kg':'ks')+'"><div class="klbl">Resultado do ciclo</div><div class="kval">'+(c.resultado>=0?'+':'')+fmtR(c.resultado)+'</div></div>';
     kpis+='<div class="kcard kt"><div class="klbl">Capital atual</div><div class="kval">'+fmtR(c.capitalAtual)+'</div></div>';
     kpis+='<div class="kcard kw"><div class="klbl">Dias restantes</div><div class="kval">'+c.diasRestantes+'</div></div>';
+    if(c.eod) kpis+='<div class="kcard ks"><div class="klbl">Piso do stop (EOD)'+(c.travado?' 🔒':'')+'</div><div class="kval">'+fmtR(c.pisoR)+'</div></div>';
     setHtml('m2-kpis',kpis);
 
     setText('m2-progress-val',(c.resultado>=0?'+':'')+fmtR(c.resultado)+' / '+fmtR(c.metaValor));
@@ -7633,7 +7739,12 @@ function renderMetodo2(){
     rules+='<div>• Conta ativa no momento: <b style="color:var(--tx)">'+(acct==='real'?'CONTA REAL':'SIMULADOR (DEMO)')+'</b></div>';
     rules+='<div>• Meta do ciclo: '+ (p.meta_pct||0) +'% do capital inicial ('+fmtR(c.metaValor)+')</div>';
     rules+='<div>• Stop diário: '+(p.stop_diario_pct||0)+'% ('+fmtR(c.stopDiarioValor)+')</div>';
+    if(c.eod){
+      rules+='<div>• Stop máximo EOD: '+(p.stop_maximo_pct||0)+'% ('+fmtR(c.stopMaxValor)+') — o piso sobe conforme o saldo do <b>fechamento</b> de cada dia e trava em '+fmtR(c.lock)+' (capital + colchão de '+fmtR(c.colchao)+'). Piso atual: <b style="color:var(--tx)">'+fmtR(c.pisoR)+'</b>'+(c.travado?' 🔒':'')+'</div>';
+      rules+='<div>• Saque: o colchão de '+fmtR(c.colchao)+' não pode ser sacado. Sacável agora: <b style="color:var(--tx)">'+fmtR(c.sacavel)+'</b>. Com o saque aprovado, o saldo é debitado e o piso volta a '+fmtR(c.pisoOrig)+' — <a href="#" onclick="nav(\'metodo2saque\');return false" style="color:var(--acc)">solicitar saque</a></div>';
+    } else {
     rules+='<div>• Stop máximo: '+(p.stop_maximo_pct||0)+'% — piso em '+fmtR(c.pisoR)+'</div>';
+    }
     rules+='<div>• Prazo do ciclo: '+c.prazoDias+' dias (início em '+fmtBirthdate(p.data_inicio)+')</div>';
     if(p.obs) rules+='<div>• Observação: '+esc(p.obs)+'</div>';
     setHtml('m2-rules',rules);
@@ -7647,7 +7758,10 @@ function loadMetodo2Admin(callback){
   if(!supabase){ if(callback)callback(); return; }
   supabase.from('metodo2_participantes').select('*').order('created_at').then(function(res){
     metodo2AdminList = res.data || [];
-    if(callback) callback();
+    supabase.from('metodo2_saques').select('*').order('solicitado_em',{ascending:false}).then(function(r2){
+      metodo2AdminSaques = (r2&&!r2.error&&r2.data)?r2.data:[];
+      if(callback) callback();
+    });
   });
 }
 
@@ -7673,6 +7787,7 @@ function renderMetodo2Admin(){
   loadMetodo2Admin(function(){
     loadMetodo2AdminOps(metodo2AdminList, function(){
       renderMetodo2AdminGrid();
+      renderM2AdminSaques();
     });
   });
 }
@@ -7688,7 +7803,7 @@ function renderMetodo2AdminGrid(){
   metodo2AdminList.forEach(function(p,idx){
     var acct = p.status==='aprovado' ? 'real' : 'demo';
     var ops=(metodo2AdminOpsCache[p.user_id]&&metodo2AdminOpsCache[p.user_id][acct])||[];
-    var c=metodo2CalcProgress(p,ops);
+    var c=metodo2CalcProgress(p,ops,m2SaquesFor(metodo2AdminSaques,p.user_id,acct));
     var tc=PALETTE[idx%PALETTE.length];
     var sc=statusColors2[p.status]||'var(--tx3)';
 
@@ -7703,8 +7818,12 @@ function renderMetodo2AdminGrid(){
     html+='<div class="meta-bar-bg" style="margin:.4rem 0"><div class="meta-bar-fill '+(c.metaAtingida?'g':c.pct>70?'a':'p')+'" style="width:'+Math.max(0,Math.min(c.pct,100))+'%"></div></div>';
     html+='<div class="cad-row"><span class="cad-lbl">Stop diário ('+c.stopDiarioPct+'%)</span><span>'+Math.round(c.usoDiarioPct)+'% usado</span></div>';
     html+='<div class="meta-bar-bg" style="margin:.3rem 0"><div class="meta-bar-fill '+(c.usoDiarioPct>=60?'w':'a')+'" style="width:'+Math.max(2,c.usoDiarioPct)+'%"></div></div>';
-    html+='<div class="cad-row"><span class="cad-lbl">Stop máximo ('+c.stopMaxPct+'%)</span><span>'+Math.round(c.usoMaxPct)+'% usado</span></div>';
+    html+='<div class="cad-row"><span class="cad-lbl">Stop máximo'+(c.eod?' EOD':'')+' ('+c.stopMaxPct+'%)</span><span>'+Math.round(c.usoMaxPct)+'% usado</span></div>';
     html+='<div class="meta-bar-bg" style="margin:.3rem 0"><div class="meta-bar-fill '+(c.usoMaxPct>=60?'w':'a')+'" style="width:'+Math.max(2,c.usoMaxPct)+'%"></div></div>';
+    if(c.eod){
+      html+='<div class="cad-row"><span class="cad-lbl">Piso EOD'+(c.travado?' 🔒':'')+'</span><span>'+fmtR(c.pisoR)+' <span style="color:var(--tx3)">· folga '+fmtR(Math.max(0,c.folga))+'</span></span></div>';
+      html+='<div class="cad-row"><span class="cad-lbl">Sacável'+(c.totPend>0?' (pend. '+fmtR(c.totPend)+')':'')+'</span><span>'+fmtR(c.sacavel)+'</span></div>';
+    }
     html+='<div class="cad-row"><span class="cad-lbl">Operações no ciclo</span><span>'+c.periodOps.length+'</span></div>';
     html+='<div class="cad-row"><span class="cad-lbl">Dias restantes</span><span>'+c.diasRestantes+' / '+c.prazoDias+'</span></div>';
     if(c.stopMaximoViolado) html+='<div class="cad-row"><span class="cad-lbl">⚠ Stop máximo</span><span class="cs">Atingido</span></div>';
@@ -7763,6 +7882,7 @@ function openAddMetodo2Participant(){
   $id('m2-status').value='simulador';
   $id('m2-fase-label').value='';
   $id('m2-obs').value='';
+  $id('m2-eod').checked=false; $id('m2-eod-colchao').value=750; m2EodToggle();
   $id('m2-del-btn').style.display='none';
   $id('m2-modal').classList.add('show');
 }
@@ -7784,10 +7904,18 @@ function openEditMetodo2Participant(id){
   $id('m2-status').value=p.status||'simulador';
   $id('m2-fase-label').value=p.fase_label||'';
   $id('m2-obs').value=p.obs||'';
+  $id('m2-eod').checked=!!p.eod_ativo; $id('m2-eod-colchao').value=(p.eod_colchao===null||p.eod_colchao===undefined)?750:p.eod_colchao; m2EodToggle();
   $id('m2-del-btn').style.display='';
   $id('m2-modal').classList.add('show');
 }
 
+function m2EodToggle(){
+  var on=$id('m2-eod').checked;
+  $id('m2-eod-box').style.display=on?'':'none';
+  var cap=parseFloat($id('m2-capital').value)||0, col=parseFloat($id('m2-eod-colchao').value)||0, sp=parseFloat($id('m2-stop-max').value)||0;
+  var h=$id('m2-eod-hint');
+  if(h) h.textContent='Piso inicial '+fmtR(cap-cap*sp/100)+' · sobe com o saldo EOD · trava em '+fmtR(cap+col)+' · após saque aprovado volta a '+fmtR(cap-cap*sp/100);
+}
 function closeMetodo2Modal(){
   $id('m2-modal').classList.remove('show');
   metodo2EditId=null;
@@ -7809,6 +7937,8 @@ function saveMetodo2Participant(){
     status:$id('m2-status').value,
     fase_label:$id('m2-fase-label').value.trim(),
     obs:$id('m2-obs').value.trim(),
+    eod_ativo:!!$id('m2-eod').checked,
+    eod_colchao:parseFloat($id('m2-eod-colchao').value)||0,
     updated_at:new Date().toISOString()
   };
 
@@ -7842,6 +7972,217 @@ function deleteMetodo2FromModal(){
     closeMetodo2Modal();
     toast('Participante excluído','g');
     renderMetodo2Admin();
+  });
+}
+
+
+// ── SAQUE — participante ───────────────────────────────────────────────
+var STATUS_SAQUE={pendente:['Pendente','var(--warn)'],aprovado:['Aprovado','var(--gain)'],recusado:['Recusado','var(--stop)']};
+function m2SaqueRowsHtml(list,withName){
+  if(!list.length) return '<div style="font-family:var(--mono);font-size:.72rem;color:var(--tx3);padding:.5rem">Nenhum saque registrado.</div>';
+  var h='<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-family:var(--mono);font-size:.72rem"><tr style="color:var(--tx2);text-align:left"><th style="padding:.35rem">Solicitado</th>'+(withName?'<th>Participante</th>':'')+'<th style="text-align:right">Valor</th><th>PIX</th><th>Status</th><th>Decisão</th></tr>';
+  list.forEach(function(x){
+    var st=STATUS_SAQUE[x.status]||[x.status,'var(--tx3)'];
+    h+='<tr style="border-top:1px solid var(--b1)"><td style="padding:.3rem .35rem">'+new Date(x.solicitado_em).toLocaleString('pt-BR')+'</td>'+(withName?'<td>'+esc(x._name||'')+'</td>':'')+'<td style="text-align:right">'+fmtR(parseFloat(x.valor)||0)+'</td><td>'+esc(x.chave_pix||'')+'</td><td style="color:'+st[1]+';font-weight:700">'+st[0]+'</td><td>'+(x.decidido_em?new Date(x.decidido_em).toLocaleDateString('pt-BR'):'—')+(x.motivo?' · '+esc(x.motivo):'')+'</td></tr>';
+  });
+  return h+'</table></div>';
+}
+
+function renderMetodo2Saque(){
+  loadMetodo2Own(function(){
+    var host=$id('m2s-body'); if(!host) return;
+    var p=metodo2Own;
+    if(!p){ host.innerHTML='<div style="font-family:var(--mono);font-size:.75rem;color:var(--tx3);padding:1rem">Seu cadastro no Método 2 ainda não foi configurado. Fale com o gestor.</div>'; return; }
+    var acct=metodo2AccountAllowed('real')?'real':'demo';
+    var ops=JSON.parse(localStorage.getItem('dt_ops_'+acct)||'[]');
+    var c=metodo2CalcProgress(p,ops,m2SaquesFor(metodo2OwnSaques,p.user_id,acct));
+    if(!c.eod){
+      host.innerHTML='<div style="font-family:var(--mono);font-size:.75rem;color:var(--tx3);padding:1rem">A solicitação de saque não está habilitada para o seu cadastro. Fale com o gestor.</div>';
+      return;
+    }
+    var k='<div class="kgrid" style="margin-bottom:1rem">'+
+      '<div class="kcard kt"><div class="klbl">Capital atual</div><div class="kval">'+fmtR(c.capitalAtual)+'</div></div>'+
+      '<div class="kcard kw"><div class="klbl">Colchão (não saca)</div><div class="kval">'+fmtR(c.lock)+'</div></div>'+
+      '<div class="kcard kg"><div class="klbl">Disponível p/ saque</div><div class="kval">'+fmtR(c.sacavel)+'</div></div>'+
+      '<div class="kcard ks"><div class="klbl">Piso do stop (EOD)'+(c.travado?' 🔒':'')+'</div><div class="kval">'+fmtR(c.pisoR)+'</div></div></div>';
+    var h=k;
+    h+='<div class="sec"><div class="sec-title">Nova solicitação · conta '+acct.toUpperCase()+'</div><div style="display:flex;flex-direction:column;gap:.75rem;max-width:460px">';
+    h+='<div style="font-family:var(--mono);font-size:.68rem;color:var(--tx3);line-height:1.7">Só é possível sacar o que excede '+fmtR(c.lock)+' (capital inicial + colchão de '+fmtR(c.colchao)+')'+(c.totPend>0?' · já há '+fmtR(c.totPend)+' em solicitação pendente':'')+'. Com o saque aprovado, o valor sai do seu capital e o piso do stop volta a '+fmtR(c.pisoOrig)+'.</div>';
+    h+='<div class="fg"><label>Valor do saque (R$)</label><input type="number" id="m2s-valor" step="50" min="0" max="'+c.sacavel+'" placeholder="até '+fmtR(c.sacavel)+'"></div>';
+    h+='<div class="fg"><label>Chave PIX</label><input type="text" id="m2s-pix" placeholder="CPF, e-mail, telefone ou chave aleatória"></div>';
+    h+='<div class="fg"><label>Observação (opcional)</label><input type="text" id="m2s-obs" maxlength="160"></div>';
+    h+='<button class="btn btn-t" id="m2s-btn" onclick="m2SolicitarSaque()"'+(c.sacavel<=0?' disabled':'')+'>Solicitar saque</button>';
+    h+='</div></div>';
+    h+='<div class="sec" style="margin-top:1.25rem"><div class="sec-title">Meus saques</div>'+m2SaqueRowsHtml(metodo2OwnSaques,false)+'</div>';
+    host.innerHTML=h;
+    // PIX salvo no perfil
+    supabase.from('perfis_operador').select('chave_pix').eq('user_id',currentUser.id).maybeSingle().then(function(r){
+      var el=$id('m2s-pix'); if(el&&!el.value&&r&&r.data&&r.data.chave_pix) el.value=r.data.chave_pix;
+    });
+  });
+}
+
+function m2SolicitarSaque(){
+  var p=metodo2Own; if(!p||!supabase||!currentUser) return;
+  var acct=metodo2AccountAllowed('real')?'real':'demo';
+  var ops=JSON.parse(localStorage.getItem('dt_ops_'+acct)||'[]');
+  var c=metodo2CalcProgress(p,ops,m2SaquesFor(metodo2OwnSaques,p.user_id,acct));
+  var valor=parseFloat($id('m2s-valor').value), pix=($id('m2s-pix').value||'').trim();
+  if(!c.eod){ toast('Saque não habilitado','s'); return; }
+  if(!valor||valor<=0){ toast('Informe o valor do saque','s'); return; }
+  if(valor>c.sacavel+0.005){ toast('Valor acima do disponível ('+fmtR(c.sacavel)+')','s'); return; }
+  if(!pix){ toast('Informe a chave PIX','s'); return; }
+  if(!confirm('Solicitar saque de '+fmtR(valor)+'?\nApós a aprovação o valor sai do seu capital e o piso do stop volta a '+fmtR(c.pisoOrig)+'.')) return;
+  var btn=$id('m2s-btn'); if(btn){btn.disabled=true;btn.textContent='Enviando...';}
+  supabase.from('metodo2_saques').insert({id:uid(),user_id:currentUser.id,participante_id:p.id,account_type:acct,valor:valor,chave_pix:pix,obs:($id('m2s-obs').value||'').trim(),status:'pendente'}).then(function(res){
+    if(res.error){ if(btn){btn.disabled=false;btn.textContent='Solicitar saque';} toast('Erro: '+res.error.message,'s'); return; }
+    // guarda a chave no perfil se ainda estiver vazia
+    supabase.from('perfis_operador').select('chave_pix').eq('user_id',currentUser.id).maybeSingle().then(function(r){
+      if(!(r&&r.data&&r.data.chave_pix)) supabase.from('perfis_operador').upsert({user_id:currentUser.id,chave_pix:pix},{onConflict:'user_id'}).then(function(){});
+    });
+    toast('Solicitação enviada — aguarde a aprovação do gestor','g');
+    renderMetodo2Saque();
+  });
+}
+
+// ── SAQUE — gestor ─────────────────────────────────────────────────────
+function renderM2AdminSaques(){
+  var host=$id('m2a-saques'); if(!host) return;
+  var byUser={}; metodo2AdminList.forEach(function(p){byUser[p.user_id]=p;});
+  var list=metodo2AdminSaques.map(function(x){var y=Object.assign({},x); y._name=(byUser[x.user_id]||{}).name||'—'; return y;});
+  var pend=list.filter(function(x){return x.status==='pendente';});
+  var hist=list.filter(function(x){return x.status!=='pendente';}).slice(0,20);
+  var h='';
+  if(!pend.length) h+='<div style="font-family:var(--mono);font-size:.72rem;color:var(--tx3);padding:.5rem">Nenhuma solicitação pendente.</div>';
+  pend.forEach(function(x){
+    var p=byUser[x.user_id];
+    var ops=(metodo2AdminOpsCache[x.user_id]&&metodo2AdminOpsCache[x.user_id][x.account_type])||[];
+    var c=p?metodo2CalcProgress(p,ops,m2SaquesFor(metodo2AdminSaques,x.user_id,x.account_type)):null;
+    h+='<div style="border:1px solid var(--b2);border-radius:var(--r);padding:.8rem 1rem;margin-bottom:.6rem;display:flex;gap:1rem;align-items:center;justify-content:space-between;flex-wrap:wrap;font-family:var(--mono);font-size:.74rem">';
+    h+='<div><div style="font-weight:700">'+esc(x._name)+' · '+fmtR(parseFloat(x.valor)||0)+' <span style="color:var(--tx3);font-weight:400">('+x.account_type.toUpperCase()+')</span></div>';
+    h+='<div style="color:var(--tx2)">PIX: <b>'+esc(x.chave_pix||'—')+'</b> · '+new Date(x.solicitado_em).toLocaleString('pt-BR')+(x.obs?' · '+esc(x.obs):'')+'</div>';
+    if(c) h+='<div style="color:var(--tx3)">Capital atual '+fmtR(c.capitalAtual)+' · colchão '+fmtR(c.lock)+' · sacável (já descontando pendentes) '+fmtR(c.sacavel)+(c.capitalAtual-c.lock<(parseFloat(x.valor)||0)-0.005?' <span style="color:var(--stop)">⚠ valor acima do excedente</span>':'')+'</div>';
+    h+='</div><div style="display:flex;gap:.5rem"><button class="btn btn-t btn-sm" onclick="m2DecideSaque(&quot;'+x.id+'&quot;,&quot;aprovado&quot;)">✅ Aprovar</button><button class="btn btn-del btn-sm" onclick="m2DecideSaque(&quot;'+x.id+'&quot;,&quot;recusado&quot;)">✖ Recusar</button></div></div>';
+  });
+  if(hist.length) h+='<div style="font-family:var(--mono);font-size:.7rem;color:var(--tx2);margin:1rem 0 .3rem;text-transform:uppercase;letter-spacing:.08em">Histórico recente</div>'+m2SaqueRowsHtml(hist,true);
+  host.innerHTML=h;
+}
+
+function m2DecideSaque(id,status){
+  var x=null; metodo2AdminSaques.forEach(function(y){if(y.id===id)x=y;}); if(!x) return;
+  var p=null; metodo2AdminList.forEach(function(y){if(y.user_id===x.user_id)p=y;});
+  var motivo='';
+  if(status==='aprovado'){
+    var ops=(metodo2AdminOpsCache[x.user_id]&&metodo2AdminOpsCache[x.user_id][x.account_type])||[];
+    var c=p?metodo2CalcProgress(p,ops,m2SaquesFor(metodo2AdminSaques,x.user_id,x.account_type)):null;
+    var v=parseFloat(x.valor)||0;
+    if(c && v>c.capitalAtual-c.lock+0.005 && !confirm('O valor '+fmtR(v)+' excede o que pode ser sacado ('+fmtR(Math.max(0,c.capitalAtual-c.lock))+', acima de '+fmtR(c.lock)+'). Aprovar mesmo assim?')) return;
+    if(!confirm('Aprovar saque de '+fmtR(v)+' para '+((p&&p.name)||'participante')+'?\nO valor será debitado do capital e o piso do stop voltará ao original'+(c?' ('+fmtR(c.pisoOrig)+')':'')+'.')) return;
+  } else {
+    motivo=prompt('Motivo da recusa (opcional):')||''; 
+  }
+  supabase.from('metodo2_saques').update({status:status,decidido_em:new Date().toISOString(),decidido_por:currentUser.id,motivo:motivo||null}).eq('id',id).eq('status','pendente').select().then(function(res){
+    if(res.error){ toast('Erro: '+res.error.message,'s'); return; }
+    if(!res.data||!res.data.length){ toast('Esta solicitação já foi decidida','w'); }
+    else toast(status==='aprovado'?'Saque aprovado — piso do stop reiniciado':'Saque recusado','g');
+    metodo2AdminOpsCache={};
+    renderMetodo2Admin();
+  });
+}
+
+// ── IMPORTAR RESULTADO (gestor → participante) ─────────────────────────
+var m2ImpRows=[], m2ImpExisting={};
+function profitParseRows(text){
+  var clean=text.split(String.fromCharCode(13)).join('');
+  var lines=clean.split(String.fromCharCode(10)), hi=-1;
+  for(var i=0;i<lines.length;i++){ if(lines[i].indexOf('Ativo')>=0&&lines[i].indexOf('Abertura')>=0){hi=i;break;} }
+  if(hi<0) return {err:'Cabeçalho não encontrado. Verifique se é um relatório do Profit.'};
+  var headers=lines[hi].split(';').map(function(h){return h.trim();});
+  function norm(t){return t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');}
+  function fc(n){var k=norm(n),i;for(i=0;i<headers.length;i++){if(norm(headers[i])===k)return i;}for(i=0;i<headers.length;i++){if(norm(headers[i]).indexOf(k)>=0)return i;}return -1;}
+  var iAtivo=fc('Ativo'), iAb=fc('Abertura'), iPts=fc('Res. Operacao (%)'); if(iPts<0) iPts=fc('Res. Intervalo (%)');
+  var iVal=-1; for(var j=0;j<headers.length;j++){var hn=norm(headers[j]);if(hn.indexOf('res. operacao')>=0&&hn.indexOf('%')<0){iVal=j;break;}}
+  if(iVal<0) iVal=fc('Res. Intervalo Bruto');
+  if(iAb<0||iPts<0) return {err:'Colunas essenciais não encontradas: '+headers.join(' | ')};
+  var rows=[], errors=0;
+  for(var k=hi+1;k<lines.length;k++){
+    var line=lines[k].trim(); if(!line) continue;
+    var cols=line.split(';'); if(cols.length<Math.max(iAb,iPts)+1){errors++;continue;}
+    var dt=(cols[iAb]||'').trim().split(' '), dp=(dt[0]||'').split('/');
+    if(dp.length!==3){errors++;continue;}
+    var iso=dp[2]+'-'+dp[1]+'-'+dp[0], tm=dt.length>1?dt[1].slice(0,5):'09:00';
+    var pts=parseFloat((cols[iPts]||'').trim().replace(/\./g,'').replace(',','.')); if(isNaN(pts)||pts===0){errors++;continue;}
+    var val=0; if(iVal>=0&&cols[iVal]) val=Math.abs(parseFloat((cols[iVal]||'').trim().replace(/\./g,'').replace(',','.'))||0);
+    rows.push({date:iso,time:tm,ts:new Date(iso+'T'+tm).getTime()||0,tipo:pts>0?'GAIN':'STOP',pts:Math.abs(pts),val:val,obs:iAtivo>=0?(cols[iAtivo]||'').trim():''});
+  }
+  if(!rows.length) return {err:'Nenhuma operação válida encontrada ('+errors+' linha(s) ignorada(s)).'};
+  return {rows:rows,errors:errors};
+}
+
+function openM2Import(){
+  var sel=$id('m2imp-user'), o='<option value="">— selecione —</option>';
+  metodo2AdminList.forEach(function(p){ o+='<option value="'+p.id+'">'+esc(p.name||'')+'</option>'; });
+  sel.innerHTML=o; $id('m2imp-file').value=''; m2ImpRows=[]; m2ImpExisting={};
+  $id('m2imp-status').style.display='none'; $id('m2imp-preview').innerHTML=''; $id('m2imp-btn').disabled=true;
+  $id('m2imp-modal').classList.add('show');
+}
+function closeM2Import(){ $id('m2imp-modal').classList.remove('show'); }
+function m2ImpUserChange(){
+  var id=$id('m2imp-user').value, p=null; metodo2AdminList.forEach(function(x){if(x.id===id)p=x;});
+  if(p) $id('m2imp-acct').value=(p.status==='aprovado'?'real':'demo');
+  m2ImpRefresh();
+}
+function m2ImpStatus(msg,err){
+  var el=$id('m2imp-status'); el.style.display='block'; el.textContent=msg;
+  el.style.color=err?'var(--stop)':'var(--teal)'; el.style.background=err?'var(--stopdim)':'var(--tealdim)';
+}
+function m2ImpFile(input){
+  var f=input.files[0]; if(!f) return;
+  var r=new FileReader();
+  r.onload=function(e){
+    var res=profitParseRows(e.target.result);
+    if(res.err){ m2ImpRows=[]; m2ImpStatus(res.err,true); $id('m2imp-preview').innerHTML=''; $id('m2imp-btn').disabled=true; return; }
+    m2ImpRows=res.rows; m2ImpStatus('"'+f.name+'" — '+res.rows.length+' operações'+(res.errors?' ('+res.errors+' ignoradas)':''),false);
+    m2ImpRefresh();
+  };
+  r.readAsText(f,'ISO-8859-1');
+}
+function m2ImpRefresh(){
+  if(!m2ImpRows.length) return;
+  var id=$id('m2imp-user').value, acct=$id('m2imp-acct').value, p=null; metodo2AdminList.forEach(function(x){if(x.id===id)p=x;});
+  var byDate={}; m2ImpRows.forEach(function(o){var d=byDate[o.date]=byDate[o.date]||{n:0,res:0}; d.n++; d.res+=o.tipo==='GAIN'?o.val:-o.val;});
+  var dates=Object.keys(byDate).sort();
+  function draw(){
+    var tot=0,h='<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-family:var(--mono);font-size:.72rem"><tr style="color:var(--tx2);text-align:left"><th style="padding:.3rem">Data</th><th style="text-align:right">Ops</th><th style="text-align:right">Resultado</th><th style="text-align:right">Já existentes (serão substituídas)</th></tr>';
+    dates.forEach(function(d){ tot+=byDate[d].res; h+='<tr style="border-top:1px solid var(--b1)"><td style="padding:.3rem">'+fmtDate(d)+'</td><td style="text-align:right">'+byDate[d].n+'</td><td style="text-align:right;color:'+(byDate[d].res>=0?'var(--gain)':'var(--stop)')+'">'+fmtR(byDate[d].res)+'</td><td style="text-align:right">'+(m2ImpExisting[d]||0)+'</td></tr>'; });
+    h+='<tr style="border-top:1px solid var(--b2);font-weight:700"><td style="padding:.3rem">Total</td><td style="text-align:right">'+m2ImpRows.length+'</td><td style="text-align:right;color:'+(tot>=0?'var(--gain)':'var(--stop)')+'">'+fmtR(tot)+'</td><td></td></tr></table></div>';
+    h+='<div style="font-family:var(--mono);font-size:.68rem;color:var(--tx3);margin-top:.5rem">Destino: <b>'+esc(p?p.name:'—')+'</b> · conta <b>'+acct.toUpperCase()+'</b></div>';
+    $id('m2imp-preview').innerHTML=h; $id('m2imp-btn').disabled=!p;
+  }
+  if(!p){ m2ImpExisting={}; draw(); return; }
+  supabase.from('operations').select('id,date').eq('user_id',p.user_id).eq('account_type',acct).in('date',dates).then(function(res){
+    m2ImpExisting={}; ((res&&res.data)||[]).forEach(function(r){m2ImpExisting[r.date]=(m2ImpExisting[r.date]||0)+1;});
+    draw();
+  });
+}
+function m2ImpConfirm(){
+  var id=$id('m2imp-user').value, acct=$id('m2imp-acct').value, p=null; metodo2AdminList.forEach(function(x){if(x.id===id)p=x;});
+  if(!p||!m2ImpRows.length) return;
+  var dates={}; m2ImpRows.forEach(function(o){dates[o.date]=1;}); var dl=Object.keys(dates);
+  if(!confirm('Importar '+m2ImpRows.length+' operações em '+dl.length+' data(s) para '+p.name+' (conta '+acct.toUpperCase()+')?\nOperações já existentes nessas datas serão substituídas.')) return;
+  var btn=$id('m2imp-btn'); btn.disabled=true; btn.textContent='Importando...';
+  var rows=m2ImpRows.map(function(o){return {id:uid(),user_id:p.user_id,account_type:acct,date:o.date,time:o.time,ts:o.ts,tipo:o.tipo,pts:o.pts,val:o.val,obs:o.obs};});
+  function fail(msg){ btn.disabled=false; btn.textContent='Importar'; toast('Erro: '+msg,'s'); }
+  supabase.from('operations').delete().eq('user_id',p.user_id).eq('account_type',acct).in('date',dl).then(function(d){
+    if(d.error){ fail(d.error.message); return; }
+    var chunks=[]; for(var i=0;i<rows.length;i+=400) chunks.push(rows.slice(i,i+400));
+    (function next(k){
+      if(k>=chunks.length){
+        btn.textContent='Importar'; closeM2Import();
+        metodo2AdminOpsCache={}; toast(rows.length+' operações importadas para '+p.name,'g'); renderMetodo2Admin(); return;
+      }
+      supabase.from('operations').insert(chunks[k]).then(function(r){ if(r.error){fail(r.error.message);return;} next(k+1); });
+    })(0);
   });
 }
 
