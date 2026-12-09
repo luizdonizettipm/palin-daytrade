@@ -480,6 +480,7 @@ td{font-family:var(--mono);font-size:.78rem;padding:.65rem 1rem;vertical-align:m
 
   <div class="sb-sec">Conhecimento</div>
   <div class="sb-item"    id="n-estudos"   onclick="nav('estudos')"><span class="sb-icon">📚</span>Estudos</div>
+  <div class="sb-item"    id="n-jornada"   onclick="nav('jornada')"><span class="sb-icon">🎮</span>Jornada</div>
 
   <div class="sb-sec">Restrito</div>
   <div class="sb-item"    id="n-metodo2admin" onclick="nav('metodo2admin')"><span class="sb-icon">🧭</span>Método 2</div>
@@ -930,6 +931,18 @@ td{font-family:var(--mono);font-size:.78rem;padding:.65rem 1rem;vertical-align:m
     <div class="sec-title">💸 Solicitações de saque</div>
     <div id="m2a-saques"></div>
   </div>
+</div>
+
+<!-- JORNADA -->
+<div class="pg" id="page-jornada">
+  <div class="pg-head">
+    <div>
+      <div class="pg-title">🎮 Jornada do Trader</div>
+      <div class="pg-sub" id="jr-sub">Evolua de elo cumprindo o processo — o XP premia disciplina, não resultado</div>
+    </div>
+    <div style="display:flex;gap:.4rem" id="jr-tabs"></div>
+  </div>
+  <div id="jr-body"></div>
 </div>
 
 <!-- MÉTODO 2 — SOLICITAR SAQUE -->
@@ -1476,6 +1489,15 @@ td{font-family:var(--mono);font-size:.78rem;padding:.65rem 1rem;vertical-align:m
   </div>
 </div>
 
+<!-- JORNADA — MODAL GENÉRICO -->
+<div class="mbk" id="jr-modal">
+  <div class="mdl" style="max-width:680px;max-height:90vh;overflow-y:auto">
+    <div class="mdl-title" id="jr-modal-title"></div>
+    <div id="jr-modal-body"></div>
+    <div class="mdl-foot" id="jr-modal-foot"></div>
+  </div>
+</div>
+
 <!-- MÉTODO 2 — IMPORTAR RESULTADO PELO GESTOR -->
 <div class="mbk" id="m2imp-modal">
   <div class="mdl" style="max-width:640px;max-height:88vh;overflow-y:auto">
@@ -1809,6 +1831,7 @@ td{font-family:var(--mono);font-size:.78rem;padding:.65rem 1rem;vertical-align:m
   <button class="mnbtn"    id="mn-pnl"       onclick="nav('pnl');mnavSel(this)"><span class="mi">📅</span>PNL</button>
   <button class="mnbtn"    id="mn-news"      onclick="nav('news');mnavSel(this)"><span class="mi">📰</span>News</button>
   <button class="mnbtn"    id="mn-estudos" onclick="nav('estudos');mnavSel(this)"><span class="mi">📚</span>Estudos</button>
+  <button class="mnbtn"    id="mn-jornada" onclick="nav('jornada');mnavSel(this)"><span class="mi">🎮</span>Jornada</button>
   <button class="mnbtn"    id="mn-metodo2admin" onclick="nav('metodo2admin');mnavSel(this)"><span class="mi">🧭</span>Método 2</button>
   <button class="mnbtn"    id="mn-metodo2" onclick="nav('metodo2');mnavSel(this)"><span class="mi">🚀</span>Aprovação</button>
   <button class="mnbtn"    id="mn-metodo2saque" onclick="nav('metodo2saque');mnavSel(this)"><span class="mi">💸</span>Saque</button>
@@ -2008,6 +2031,7 @@ function nav(page){
   else if(page==='metodo2')renderMetodo2();
   else if(page==='metodo2admin')renderMetodo2Admin();
   else if(page==='metodo2saque')renderMetodo2Saque();
+  else if(page==='jornada')renderJornada();
 }
 function mnavSel(el){document.querySelectorAll('.mnbtn').forEach(function(b){b.classList.remove('on');});el.classList.add('on');}
 // TODAY
@@ -4140,6 +4164,10 @@ function estReview(id,uid,status){
   supabase.from('estudos_progresso').update({status:status,nota:nota}).eq('estudo_id',id).eq('user_id',uid).then(function(res){
     if(res.error){toast('Erro: '+res.error.message,'s');return;}
     toast(status==='aprovado'?'Aprovado':'Devolvido ao operador','g');
+    if(status==='aprovado'){
+      var ee=estudosCache.filter(function(x){return x.id===id;})[0];
+      supabase.from('jornada_xp_eventos').upsert({user_id:uid,delta:JR_XP_ESTUDO,tipo:'estudo',descricao:'Estudo aprovado: '+(ee?ee.titulo:''),chave:'estudo:'+id+':'+uid,criado_por:currentUser.id},{onConflict:'chave',ignoreDuplicates:true}).then(function(){});
+    }
     estLoadProgress(function(){renderEstudosGrid();if($id('estchk-modal').classList.contains('show'))estOpenTeam(id);});
   });
 }
@@ -6524,22 +6552,22 @@ function renderPnl(){
 
 // Pages visible per role
 var ROLE_PAGES = {
-  gestor:  ['today','history','analytics','stats','mesa','metas','diario','pnl','news','estudos','metodo2admin','exportmesa','certificados','perfil','export','config'],
-  trader:  ['today','history','analytics','stats','diario','pnl','news','estudos','perfil'],
+  gestor:  ['today','history','analytics','stats','mesa','metas','diario','pnl','news','estudos','metodo2admin','jornada','exportmesa','certificados','perfil','export','config'],
+  trader:  ['today','history','analytics','stats','diario','pnl','news','estudos','jornada','perfil'],
   diretor: ['mesa','metas','diario','pnl','news','estudos','exportmesa','certificados','perfil'],
-  apuracao: ['today','history','analytics','stats','mesa','metas','diario','pnl','news','estudos','exportmesa','perfil'],
+  apuracao: ['today','history','analytics','stats','mesa','metas','diario','pnl','news','estudos','jornada','exportmesa','perfil'],
   viewer:  ['news','estudos'],
-  metodo2: ['today','history','pnl','estudos','metodo2','metodo2saque','perfil']
+  metodo2: ['today','history','pnl','estudos','jornada','metodo2','metodo2saque','perfil']
 };
 
 // Nav items to show per role
 var ROLE_NAV = {
-  gestor:  ['today','history','analytics','stats','mesa','metas','diario','pnl','news','estudos','metodo2admin','exportmesa','certificados','perfil','export','config'],
-  trader:  ['today','history','analytics','stats','diario','pnl','news','estudos','perfil'],
+  gestor:  ['today','history','analytics','stats','mesa','metas','diario','pnl','news','estudos','metodo2admin','jornada','exportmesa','certificados','perfil','export','config'],
+  trader:  ['today','history','analytics','stats','diario','pnl','news','estudos','jornada','perfil'],
   diretor: ['mesa','metas','diario','pnl','news','estudos','exportmesa','certificados','perfil'],
-  apuracao: ['today','history','analytics','stats','mesa','metas','diario','pnl','news','estudos','exportmesa','perfil'],
+  apuracao: ['today','history','analytics','stats','mesa','metas','diario','pnl','news','estudos','jornada','exportmesa','perfil'],
   viewer:  ['news','estudos'],
-  metodo2: ['today','history','pnl','estudos','metodo2','metodo2saque','perfil']
+  metodo2: ['today','history','pnl','estudos','jornada','metodo2','metodo2saque','perfil']
 };
 
 function isDirLike(r){r=r||getRole();return r==='diretor'||r==='apuracao';}
@@ -6555,7 +6583,7 @@ function canAccess(page){
 function applyRoleUI(){
   var role = getRole();
   var allowedNav = ROLE_NAV[role] || ROLE_NAV.trader;
-  var allNavIds = ['today','history','analytics','stats','mesa','metas','diario','pnl','news','estudos','metodo2','metodo2saque','metodo2admin','exportmesa','certificados','perfil','export','config'];
+  var allNavIds = ['today','history','analytics','stats','mesa','metas','diario','pnl','news','estudos','jornada','metodo2','metodo2saque','metodo2admin','exportmesa','certificados','perfil','export','config'];
 
   // Show/hide sidebar items
   allNavIds.forEach(function(id){
@@ -8185,6 +8213,497 @@ function m2ImpConfirm(){
     })(0);
   });
 }
+
+
+// ══════════════════════════════════════════════════════════════════════
+// JORNADA — elos, XP e módulos (Estudos gamificados)
+// XP premia PROCESSO (estudo, disciplina, missões), nunca o resultado em R$.
+// Provas são corrigidas no servidor (RPC); o operador nunca recebe o gabarito.
+// ══════════════════════════════════════════════════════════════════════
+var JR_XP_ESTUDO=50;
+var JR_ELOS=[
+  {k:'sem_elo',n:'Sem Elo',xp:0,c1:'#9ca3af',c2:'#4b5563'},
+  {k:'ferro',n:'Ferro',xp:0,c1:'#b6bcc6',c2:'#5b6270'},
+  {k:'bronze',n:'Bronze',xp:400,c1:'#e0a46a',c2:'#8a4b1c'},
+  {k:'prata',n:'Prata',xp:1000,c1:'#f1f5f9',c2:'#8b97a8'},
+  {k:'ouro',n:'Ouro',xp:2000,c1:'#ffe27a',c2:'#c78a0a'},
+  {k:'platina',n:'Platina',xp:3500,c1:'#8ff3e6',c2:'#14958a'},
+  {k:'diamante',n:'Diamante',xp:5500,c1:'#9fd2ff',c2:'#2563eb'},
+  {k:'mestre',n:'Mestre',xp:8000,c1:'#e0b3ff',c2:'#7e22ce'},
+  {k:'institucional',n:'Institucional',xp:12000,c1:'#ffd978',c2:'#b45309'}
+];
+var JR={me:null,modulos:[],eventos:[],tentativas:[],staff:null,players:[],questoes:[],tab:'jogo',exam:null,staffList:[]};
+function jrEloIdx(k){for(var i=0;i<JR_ELOS.length;i++)if(JR_ELOS[i].k===k)return i;return 0;}
+function jrElo(k){return JR_ELOS[jrEloIdx(k)];}
+function jrIsStaff(){return getRole()==='gestor'||!!(JR.staff&&(JR.staff.aprovador||JR.staff.curador));}
+function jrIsAprov(){return getRole()==='gestor'||!!(JR.staff&&JR.staff.aprovador);}
+function jrIsCurador(){return getRole()==='gestor'||!!(JR.staff&&JR.staff.curador);}
+function jrIsPlayer(){var r=getRole();return r==='trader'||r==='metodo2';}
+
+// Elo sugerido pelo XP (trava em Ouro até o simulador ser aprovado). Quem aprova é o mentor.
+function jrEloSugerido(j){
+  if(!j||!j.diag_feito) return j?j.elo:'sem_elo';
+  var idx=1;
+  for(var i=1;i<JR_ELOS.length;i++){ if(j.xp>=JR_ELOS[i].xp) idx=i; }
+  if(!j.simulador_aprovado) idx=Math.min(idx,jrEloIdx('ouro'));
+  return JR_ELOS[idx].k;
+}
+function jrDivisao(j){
+  var i=jrEloIdx(j.elo); if(i<1) return '';
+  var a=JR_ELOS[i].xp, b=i<JR_ELOS.length-1?JR_ELOS[i+1].xp:null;
+  if(b===null) return '';
+  var pct=Math.max(0,Math.min(0.999,(j.xp-a)/(b-a)));
+  return pct<1/3?'III':pct<2/3?'II':'I';
+}
+
+// ── Emblemas (SVG) ──────────────────────────────────────────────────────
+// Emblemas de elo — brasões em camadas (metal, bisel, brilho especular, asas, gemas)
+function jrBullSide(P,id){
+  var ink=P.ink, edge=P.edge;
+  var sil='M16 46 L9 36 L8 22 L12 12 L16 20 L15 32 L22 40 L34 34 L56 24 L78 16 L92 16 L100 22 L106 32 L112 30 L124 24 L136 28 L124 36 L116 42 L124 50 L130 62 L132 72 L126 78 L116 74 L108 70 L104 76 L112 86 L126 82 L128 90 L112 94 L98 84 L90 82 L94 100 L82 100 L80 88 L76 80 L60 78 L58 100 L46 100 L44 86 L40 76 L28 78 L18 98 L8 95 L18 68 L20 56 Z Z';
+  var F=[["94,34 100,56 72,38", 0.01], ["94,34 92,16 100,22", 0.19], ["78,16 94,34 72,38", 0.35], ["92,16 94,34 78,16", 0.16], ["100,56 70,58 72,38", -0.01], ["12,12 16,20 8,22", 0.31], ["58,100 44,86 60,78", -0.41], ["56,24 78,16 72,38", 0.17], ["112,94 112,86 128,90", -0.25], ["90,82 88,70 104,76", -0.05], ["88,70 70,58 100,56", -0.3], ["88,70 76,80 70,58", -0.24], ["76,80 88,70 90,82", -0.41], ["94,34 106,32 100,56", 0.2], ["106,32 94,34 100,22", 0.22], ["112,60 108,70 100,56", -0.35], ["108,70 88,70 100,56", 0.12], ["88,70 108,70 104,76", 0.07], ["112,60 124,50 130,62", -0.01], ["46,100 44,86 58,100", -0.23], ["44,60 18,68 20,56", -0.22], ["60,72 44,60 70,58", -0.33], ["60,72 76,80 60,78", -0.16], ["76,80 60,72 70,58", -0.36], ["70,58 46,44 72,38", -0.13], ["44,60 46,44 70,58", -0.15], ["46,44 56,24 72,38", -0.13], ["46,44 44,60 20,56", -0.01], ["98,84 90,82 104,76", -0.26], ["112,86 98,84 104,76", -0.07], ["98,84 112,86 112,94", -0.28], ["80,88 76,80 90,82", -0.16], ["82,100 80,88 94,100", -0.33], ["80,88 90,82 94,100", -0.2], ["112,86 126,82 128,90", -0.31], ["116,74 112,60 130,62", -0.26], ["116,74 108,70 112,60", 0.1], ["132,72 116,74 130,62", 0.08], ["116,42 124,50 112,60", 0.13], ["116,42 112,60 100,56", 0.06], ["106,32 116,42 100,56", -0.08], ["116,42 106,32 112,30", -0.07], ["60,72 40,76 44,60", -0.22], ["44,86 40,76 60,78", -0.41], ["40,76 60,72 60,78", -0.02], ["126,78 116,74 132,72", -0.27], ["124,36 124,24 136,28", 0.27], ["124,24 124,36 112,30", 0.03], ["124,36 116,42 112,30", 0.29], ["28,78 18,68 44,60", 0.09], ["40,76 28,78 44,60", -0.38], ["28,78 18,98 8,95", -0.38], ["18,68 28,78 8,95", 0.05], ["22,40 46,44 20,56", 0.04], ["16,46 22,40 20,56", 0.31], ["22,40 16,46 9,36", 0.06], ["46,44 34,34 56,24", -0.09], ["22,40 34,34 46,44", 0.17], ["15,32 22,40 9,36", 0.29], ["16,20 15,32 8,22", 0.1], ["15,32 9,36 8,22", -0.03]];
+  var s='<g stroke="'+edge+'" stroke-linejoin="round" stroke-linecap="round">';
+  s+='<path d="'+sil+'" fill="'+ink+'" stroke-width="2.6"/>';
+  F.forEach(function(f){var c=f[1]>0?'#fff':'#2a1500';s+='<polygon points="'+f[0]+'" fill="'+c+'" fill-opacity="'+Math.abs(f[1])+'" stroke="'+edge+'" stroke-opacity=".38" stroke-width=".7"/>';});
+  // chifres: mesma textura facetada do corpo (ouro + facetas claras/escuras)
+  var h1='M100 34 C106 22 122 14 142 20 C128 24 118 32 112 46 Z', h2='M104 36 C112 20 130 10 148 20 C132 22 122 32 114 46 Z';
+  s+='<clipPath id="'+id+'h1"><path d="'+h1+'"/></clipPath><clipPath id="'+id+'h2"><path d="'+h2+'"/></clipPath>';
+  s+='<g transform="translate(-6 -2)"><path d="'+h1+'" fill="'+ink+'" stroke-width="2"/><g clip-path="url(#'+id+'h1)"><polygon points="100,34 122,16 112,46" fill="#2a1500" fill-opacity=".3"/><polygon points="122,16 142,20 126,28" fill="#fff" fill-opacity=".2"/><polygon points="100,34 106,22 122,16" fill="#fff" fill-opacity=".25"/></g><path d="'+h1+'" fill="#2a1500" fill-opacity=".28" stroke="none"/></g>';
+  s+='<path d="'+h2+'" fill="'+ink+'" stroke-width="2"/><g clip-path="url(#'+id+'h2)"><polygon points="104,36 112,20 124,26" fill="#fff" fill-opacity=".45"/><polygon points="112,20 148,20 130,22" fill="#fff" fill-opacity=".3"/><polygon points="104,36 124,26 114,46" fill="#2a1500" fill-opacity=".22"/><polygon points="124,26 130,22 120,38" fill="#fff" fill-opacity=".18"/></g><path d="'+h2+'" fill="none" stroke="'+edge+'" stroke-width="2"/>';
+  s+='<path d="M116 49 L126 53 L117 55 Z" fill="'+edge+'" stroke="none"/><circle cx="127" cy="70" r="2" fill="'+edge+'" stroke="none"/>';
+  s+='</g>';
+  return '<g transform="translate(131 118) scale(.72) translate(-74 -56)">'+s+'</g>';
+}
+
+var jrGid=0;
+var JR_PAL={
+  sem_elo:{m:['#2b3038','#5c6572','#9aa3b0','#5c6572','#2b3038'],edge:'#1a1d22',field:['#1f242c','#12151a'],ink:'#b9c0cc',glow:'#6b7380'},
+  ferro:{m:['#2f343c','#6e7784','#c3cad4','#6e7784','#2f343c'],edge:'#14171c',field:['#2a2f38','#14171c'],ink:'#d4dae3',glow:'#8a93a1'},
+  bronze:{m:['#4a2410','#a8602a','#f0b57a','#a8602a','#4a2410'],edge:'#2a1206',field:['#3b2013','#1c0e07'],ink:'#f6c892',glow:'#d9822b'},
+  prata:{m:['#4a5568','#a9b4c4','#ffffff','#a9b4c4','#4a5568'],edge:'#2c3442',field:['#2c3646','#141a24'],ink:'#eef3fa',glow:'#9fb4d6'},
+  ouro:{m:['#6b4300','#d9a017','#fff1a8','#d9a017','#6b4300'],edge:'#3d2600',field:['#3b2a06','#1a1203'],ink:'#ffe27a',glow:'#ffbf1f'},
+  platina:{m:['#0b4f55','#27b3b0','#d9fffb','#27b3b0','#0b4f55'],edge:'#06292d',field:['#0d3a40','#051c20'],ink:'#aaf6ee',glow:'#2de2d3'},
+  diamante:{m:['#10307a','#3b82f6','#e6f2ff','#3b82f6','#10307a'],edge:'#081a45',field:['#0f2a63','#060f2a'],ink:'#bfe0ff',glow:'#5aa9ff'},
+  mestre:{m:['#3b0a63','#9333ea','#f3d9ff','#9333ea','#3b0a63'],edge:'#210338',field:['#2b0d4a','#12031f'],ink:'#e7c2ff',glow:'#c05cff'},
+  institucional:{m:['#5a2a00','#e0910b','#fff2b0','#e0910b','#5a2a00'],edge:'#2b1200',field:['#1a1206','#070502'],ink:'#ffd45e',glow:'#ffb100'}
+};
+var JR_WINGS={prata:3,ouro:4,platina:5,diamante:6,mestre:6,institucional:7};
+
+function jrEmblem(k,size){
+  size=size||96; if(!JR_PAL[k])k='sem_elo';
+  var P=JR_PAL[k], id='e'+(++jrGid), o='';
+  var cx=130;
+  function stops(a,x0){return a.map(function(c,i){return '<stop offset="'+(i/(a.length-1))+'" stop-color="'+c+'"/>';}).join('');}
+  var defs='<defs>'+
+    '<linearGradient id="'+id+'m" x1="0" y1="0" x2="1" y2="1">'+stops(P.m)+'</linearGradient>'+
+    '<linearGradient id="'+id+'mv" x1="0" y1="0" x2="0" y2="1">'+stops(P.m)+'</linearGradient>'+
+    '<linearGradient id="'+id+'f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="'+P.field[0]+'"/><stop offset="1" stop-color="'+P.field[1]+'"/></linearGradient>'+
+    '<radialGradient id="'+id+'r" cx=".5" cy=".38" r=".7"><stop offset="0" stop-color="'+P.glow+'" stop-opacity=".55"/><stop offset="1" stop-color="'+P.glow+'" stop-opacity="0"/></radialGradient>'+
+    '<linearGradient id="'+id+'s" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".62"/><stop offset=".42" stop-color="#fff" stop-opacity=".08"/><stop offset=".43" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".28"/></linearGradient>'+
+    '<filter id="'+id+'d" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="3" stdDeviation="3.2" flood-color="#000" flood-opacity=".55"/></filter>'+
+    '<filter id="'+id+'g" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="7"/></filter>'+
+    '<clipPath id="'+id+'c"><path d="M130 22 L196 42 V112 C196 154 164 186 130 204 C96 186 64 154 64 112 V42 Z"/></clipPath>'+
+  '</defs>';
+
+  // brilho de fundo (aura) — cresce com o elo
+  var ei=['sem_elo','ferro','bronze','prata','ouro','platina','diamante','mestre','institucional'].indexOf(k);
+  if(ei>=3) o+='<ellipse cx="130" cy="112" rx="'+(70+ei*6)+'" ry="'+(82+ei*5)+'" fill="url(#'+id+'r)" filter="url(#'+id+'g)" opacity="'+(0.35+ei*0.07)+'"/>';
+
+  // raios (institucional) — feixes dourados que se dissipam
+  if(k==='institucional'){
+    defs=defs.replace('</defs>','<radialGradient id="'+id+'ray" gradientUnits="userSpaceOnUse" cx="130" cy="112" r="175"><stop offset=".25" stop-color="'+P.glow+'" stop-opacity=".55"/><stop offset="1" stop-color="'+P.glow+'" stop-opacity="0"/></radialGradient></defs>');
+    for(var r=0;r<20;r++){var a=r*18-90,w=(r%2?2.2:3.6);o+='<path d="M130 112 L'+(130+190*Math.cos((a-w)*Math.PI/180))+' '+(112+190*Math.sin((a-w)*Math.PI/180))+' L'+(130+190*Math.cos((a+w)*Math.PI/180))+' '+(112+190*Math.sin((a+w)*Math.PI/180))+'Z" fill="url(#'+id+'ray)"/>';}
+  }
+
+  // asas (penas leque), espelhadas
+  var nW=JR_WINGS[k]||0;
+  if(nW){
+    var wing='';
+    for(var i=0;i<nW;i++){
+      var t=i/(nW-1||1), ang=-62+t*70, len=84-t*30+(nW>5?6:0), wd=15+(1-t)*3;
+      wing+='<g transform="translate(190 '+(66+t*38)+') rotate('+ang+')"><path d="M0 0 C'+(len*.25)+' '+(-wd)+' '+(len*.78)+' '+(-wd*.8)+' '+len+' 0 C'+(len*.78)+' '+(wd*.55)+' '+(len*.25)+' '+(wd*.9)+' 0 0Z" fill="url(#'+id+'m)" stroke="'+P.edge+'" stroke-width="1.8" stroke-linejoin="round"/><path d="M6 0 H'+(len*.86)+'" stroke="'+P.edge+'" stroke-opacity=".45" stroke-width="1.2"/></g>';
+    }
+    o+='<g filter="url(#'+id+'d)"><g>'+wing+'</g><g transform="translate(260 0) scale(-1 1)">'+wing+'</g></g>';
+  }
+
+  // escudo: borda metálica + campo
+  var outer='M130 22 L196 42 V112 C196 154 164 186 130 204 C96 186 64 154 64 112 V42 Z';
+  var inner='M130 34 L184 50 V112 C184 148 158 175 130 191 C102 175 76 148 76 112 V50 Z';
+  var shape=k==='ferro'||k==='sem_elo'?'M130 22 L190 36 L204 96 L192 150 L130 204 L68 150 L56 96 L70 36 Z':null; // placa angular
+  var oPath=shape||outer;
+  o+='<g filter="url(#'+id+'d)"><path d="'+oPath+'" fill="url(#'+id+'m)" stroke="'+P.edge+'" stroke-width="3.4" stroke-linejoin="round"/></g>';
+  o+='<path d="'+oPath+'" fill="url(#'+id+'s)" opacity=".55"/>';
+  var iPath=shape?'M130 36 L180 47 L192 98 L182 143 L130 189 L78 143 L68 98 L80 47 Z':inner;
+  o+='<path d="'+iPath+'" fill="'+P.edge+'"/>';
+  o+='<path d="'+iPath+'" transform="translate(130 112) scale(.965) translate(-130 -112)" fill="url(#'+id+'f)"/>';
+  o+='<path d="'+iPath+'" transform="translate(130 112) scale(.965) translate(-130 -112)" fill="url(#'+id+'r)" opacity=".8"/>';
+  o+='<path d="'+iPath+'" transform="translate(130 112) scale(.965) translate(-130 -112)" fill="none" stroke="'+P.m[2]+'" stroke-opacity=".35" stroke-width="1.4"/>';
+
+  // rebites / detalhes de borda
+  function rivet(x,y,r){return '<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="url(#'+id+'mv)" stroke="'+P.edge+'" stroke-width="1"/><circle cx="'+(x-r*.3)+'" cy="'+(y-r*.3)+'" r="'+(r*.35)+'" fill="#fff" opacity=".7"/>';}
+  if(k==='ferro'||k==='bronze'||k==='sem_elo'){ [[84,52],[176,52],[130,29],[70,104],[190,104]].forEach(function(p){o+=rivet(p[0],p[1],3.6);}); }
+  // arranhões (ferro)
+  if(k==='ferro'){o+='<path d="M92 70 l18 14 M158 84 l14 18 M104 150 l22 -12" stroke="#fff" stroke-opacity=".12" stroke-width="1.6" stroke-linecap="round"/>';}
+
+  // motivo central (mercado)
+  var ink=P.ink, shade=P.m[1];
+  function candle(x,top,bot,bt,bb,fill){return '<line x1="'+x+'" y1="'+top+'" x2="'+x+'" y2="'+bot+'" stroke="'+fill+'" stroke-width="2.6" stroke-linecap="round"/><rect x="'+(x-6.5)+'" y="'+bt+'" width="13" height="'+(bb-bt)+'" rx="2" fill="'+fill+'" stroke="'+P.edge+'" stroke-width="1"/>';}
+  var m='';
+  if(k==='sem_elo'){ m='<text x="130" y="138" text-anchor="middle" font-size="84" font-weight="800" fill="'+ink+'" font-family="Georgia,serif" opacity=".85">?</text>'; }
+  else if(k==='ferro'){ m=candle(130,70,152,86,134,ink)+'<path d="M96 160 H164" stroke="'+ink+'" stroke-width="4" stroke-linecap="round"/><path d="M100 166 H160" stroke="'+ink+'" stroke-opacity=".4" stroke-width="3" stroke-linecap="round"/>'; }
+  else if(k==='bronze'){ m=candle(110,76,154,92,138,ink)+candle(150,64,142,78,122,ink)+'<path d="M90 164 H170" stroke="'+ink+'" stroke-width="4" stroke-linecap="round"/>'; }
+  else if(k==='prata'){ m=candle(98,102,158,112,148,ink)+candle(130,80,148,92,134,ink)+candle(162,56,128,66,114,ink)+'<path d="M84 170 H176" stroke="'+ink+'" stroke-width="4" stroke-linecap="round"/>'; }
+  else if(k==='ouro'){ m='<path d="M88 150 L112 120 L130 134 L172 76" fill="none" stroke="'+ink+'" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><path d="M88 150 L112 120 L130 134 L172 76" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" transform="translate(-1 -2)"/><polygon points="172,58 177,70 190,70 180,78 184,91 172,83 160,91 164,78 154,70 167,70" fill="'+ink+'" stroke="'+P.edge+'" stroke-width="1.3"/><path d="M86 168 H174" stroke="'+ink+'" stroke-opacity=".6" stroke-width="3.5" stroke-linecap="round"/>'; }
+  else if(k==='platina'){ m='<path d="M82 150 L108 124 L126 138 L170 90" fill="none" stroke="'+ink+'" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/><polygon points="130,56 156,84 130,124 104,84" fill="'+ink+'" stroke="'+P.edge+'" stroke-width="2"/><polygon points="130,56 143,84 130,124" fill="#fff" opacity=".35"/><polygon points="104,84 156,84 130,70" fill="#fff" opacity=".28"/><path d="M84 168 H176" stroke="'+ink+'" stroke-opacity=".6" stroke-width="3.5" stroke-linecap="round"/>'; }
+  else if(k==='diamante'){ m='<g stroke="'+P.edge+'" stroke-width="2" stroke-linejoin="round"><polygon points="94,84 166,84 182,106 130,168 78,106" fill="#d8ecff"/><polygon points="94,84 112,84 130,106 78,106" fill="#9fcdff"/><polygon points="112,84 148,84 130,106" fill="#f2f9ff"/><polygon points="148,84 166,84 182,106 130,106" fill="#7fb6f5"/><polygon points="78,106 130,106 130,168" fill="#6aa5ee"/><polygon points="130,106 182,106 130,168" fill="#4e8be0"/></g><path d="M130 40 l4 14 14 4 -14 4 -4 14 -4 -14 -14 -4 14 -4z" fill="#fff" opacity=".95"/><path d="M186 140 l2.5 8 8 2.5 -8 2.5 -2.5 8 -2.5 -8 -8 -2.5 8 -2.5z" fill="#fff" opacity=".8"/>'; }
+  else if(k==='mestre'){
+    var sp=[];for(var q=0;q<16;q++){var rr=(q%2===0)?58:26,an=(q*22.5-90)*Math.PI/180;sp.push((130+rr*Math.cos(an)).toFixed(1)+','+(108+rr*Math.sin(an)).toFixed(1));}
+    m='<polygon points="'+sp.join(' ')+'" fill="'+ink+'" stroke="'+P.edge+'" stroke-width="2.2" stroke-linejoin="round"/><circle cx="130" cy="108" r="30" fill="'+P.field[1]+'" stroke="'+P.edge+'" stroke-width="2"/><circle cx="130" cy="108" r="30" fill="url(#'+id+'r)"/><path d="M110 122 L122 110 L131 117 L151 94" fill="none" stroke="'+ink+'" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M143 93 H152 V102" fill="none" stroke="'+ink+'" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M92 168 H168" stroke="'+ink+'" stroke-opacity=".6" stroke-width="3" stroke-linecap="round"/>'; }
+  else { // institucional — touro de perfil (investida)
+    m=jrBullSide(P,id);
+  }
+  o+='<g clip-path="url(#'+id+'c)" transform="translate(130 114) scale(.84) translate(-130 -112)">'+m+'</g>';
+
+  // ornamentos de topo / coroa / gemas por elo
+  function crown(n,h,w,orb){
+    var x0=130-w/2,st=w/(n-1),pts=[[x0,40],[x0,40-h*.5]];
+    for(var i=0;i<n;i++){var px=x0+i*st;pts.push([px,40-h]); if(i<n-1)pts.push([px+st/2,40-h*.5]);}
+    pts.push([x0+w,40-h*.5],[x0+w,40]);
+    var d='M'+pts.map(function(p){return p[0].toFixed(1)+' '+p[1].toFixed(1);}).join(' L')+' Z';
+    var s='<g filter="url(#'+id+'d)"><path d="'+d+'" fill="url(#'+id+'m)" stroke="'+P.edge+'" stroke-width="2.4" stroke-linejoin="round"/>'+
+      '<rect x="'+(x0-2)+'" y="34" width="'+(w+4)+'" height="9" rx="2.5" fill="url(#'+id+'mv)" stroke="'+P.edge+'" stroke-width="2.2"/></g>';
+    for(var j=0;j<n;j++){var cxp=x0+j*st;s+='<circle cx="'+cxp+'" cy="'+(40-h-3)+'" r="'+(j===Math.floor(n/2)?orb+1.5:orb)+'" fill="'+P.ink+'" stroke="'+P.edge+'" stroke-width="1.6"/>';}
+    for(var g=1;g<n;g++){s+='<circle cx="'+(x0+(g-.5)*st)+'" cy="38.5" r="2.2" fill="'+P.glow+'"/>';}
+    return s;
+  }
+  function gem(x,y,r,c){return '<polygon points="'+x+','+(y-r)+' '+(x+r*.8)+','+y+' '+x+','+(y+r)+' '+(x-r*.8)+','+y+'" fill="'+c+'" stroke="'+P.edge+'" stroke-width="1.6"/><polygon points="'+x+','+(y-r)+' '+(x+r*.8)+','+y+' '+x+','+y+'" fill="#fff" opacity=".45"/>';}
+  if(k==='ouro') o+=crown(3,22,50,3.2);
+  if(k==='platina') {o+=crown(5,28,82,3.4)+gem(130,6,7,'#c8fff9');}
+  if(k==='diamante') {o+=crown(5,36,100,3.6)+gem(130,-6,10,'#e6f4ff')+gem(96,10,5,'#9fd0ff')+gem(164,10,5,'#9fd0ff');}
+  if(k==='mestre') {o+=crown(7,42,118,3.6)+gem(130,-12,11,'#fbe3ff')+gem(92,6,5,'#d99bff')+gem(168,6,5,'#d99bff');}
+  if(k==='institucional') {o+=crown(7,48,132,4)+gem(130,-18,12,'#fff2b0')+gem(88,2,6,'#ff7a45')+gem(172,2,6,'#ff7a45');}
+  // fita inferior (bronze+)
+  if(ei>=2&&k!=='sem_elo'){o+='<g filter="url(#'+id+'d)"><path d="M92 196 Q130 214 168 196 L160 214 Q130 228 100 214Z" fill="url(#'+id+'m)" stroke="'+P.edge+'" stroke-width="2.2" stroke-linejoin="round"/></g>';}
+  // louros (mestre/institucional)
+  if(k==='mestre'||k==='institucional'){
+    var lf='';for(var l=0;l<7;l++){var yy=70+l*18,xx=70-Math.sin(l/6*Math.PI)*4;lf+='<ellipse cx="'+(xx)+'" cy="'+yy+'" rx="4" ry="9" transform="rotate('+(-28+l*3)+' '+xx+' '+yy+')" fill="'+P.m[1]+'" stroke="'+P.edge+'" stroke-width="1.2"/>';}
+    o+='<g opacity=".95">'+lf+'<g transform="translate(260 0) scale(-1 1)">'+lf+'</g></g>';
+  }
+  o+='<path d="'+oPath+'" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="1.5" transform="translate(-1 -1)"/>';
+  return '<svg width="'+size+'" height="'+Math.round(size*1.03)+'" viewBox="0 -28 260 268" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="'+k+'" style="overflow:visible">'+defs+o+'</svg>';
+}
+
+// ── Dados ───────────────────────────────────────────────────────────────
+function jrLoad(cb){
+  if(!supabase||!currentUser){cb&&cb();return;}
+  var pend=0,done=function(){pend--;if(pend<=0&&cb)cb();};
+  pend++; supabase.from('jornada_staff').select('*').eq('user_id',currentUser.id).maybeSingle().then(function(r){JR.staff=(r&&r.data)||null;done();});
+  pend++; supabase.from('jornada_modulos').select('*').order('id').then(function(r){JR.modulos=(r&&r.data)||[];done();});
+  if(jrIsPlayer()){
+    pend++; supabase.rpc('jornada_entrar').then(function(){
+      supabase.from('jornada_jogador').select('*').eq('user_id',currentUser.id).maybeSingle().then(function(r){JR.me=(r&&r.data)||null;done();});
+    });
+    pend++; supabase.from('jornada_xp_eventos').select('*').eq('user_id',currentUser.id).order('criado_em',{ascending:false}).limit(30).then(function(r){JR.eventos=(r&&r.data)||[];done();});
+    pend++; supabase.from('jornada_tentativas').select('*').eq('user_id',currentUser.id).order('criado_em',{ascending:false}).then(function(r){JR.tentativas=(r&&r.data)||[];done();});
+  }
+}
+
+function renderJornada(){
+  jrLoad(function(){
+    var tabs=[];
+    if(jrIsPlayer()) tabs.push(['jogo','🎮 Minha jornada']);
+    if(jrIsStaff()) tabs.push(['jogadores','👥 Jogadores'],['questoes','❓ Questões'],['modulos','🧩 Módulos']);
+    if(getRole()==='gestor') tabs.push(['equipe','🛡 Equipe']);
+    if(!tabs.length){ setHtml('jr-body','<div style="padding:1rem;font-family:var(--mono);font-size:.75rem;color:var(--tx3)">A Jornada está disponível para operadores.</div>'); setHtml('jr-tabs',''); return; }
+    var ok=tabs.some(function(t){return t[0]===JR.tab;}); if(!ok) JR.tab=tabs[0][0];
+    setHtml('jr-tabs',tabs.map(function(t){return '<button class="btn '+(JR.tab===t[0]?'btn-p':'btn-g')+' btn-sm" onclick="jrTab(&quot;'+t[0]+'&quot;)">'+t[1]+'</button>';}).join(''));
+    jrRenderTab();
+  });
+}
+function jrTab(t){JR.tab=t;renderJornada();}
+function jrRenderTab(){
+  if(JR.tab==='jogo') jrRenderJogo();
+  else if(JR.tab==='jogadores') jrRenderJogadores();
+  else if(JR.tab==='questoes') jrRenderQuestoes();
+  else if(JR.tab==='modulos') jrRenderModulos();
+  else if(JR.tab==='equipe') jrRenderEquipe();
+}
+function jrModal(title,body,foot){setText('jr-modal-title',title);setHtml('jr-modal-body',body);setHtml('jr-modal-foot',foot||'<button class="btn btn-g" onclick="jrCloseModal()">Fechar</button>');$id('jr-modal').classList.add('show');}
+function jrCloseModal(){$id('jr-modal').classList.remove('show');JR.exam=null;}
+
+// ── Minha jornada ───────────────────────────────────────────────────────
+function jrRenderJogo(){
+  var j=JR.me, host=$id('jr-body');
+  if(!j){host.innerHTML='<div style="padding:1rem;font-family:var(--mono);font-size:.75rem;color:var(--stop)">Não foi possível carregar sua jornada. Verifique se o SQL da Jornada foi executado.</div>';return;}
+  var e=jrElo(j.elo), i=jrEloIdx(j.elo), nxt=i<JR_ELOS.length-1&&i>0?JR_ELOS[i+1]:(i===0?JR_ELOS[1]:null);
+  var sug=jrEloSugerido(j), h='';
+  // cartão do jogador
+  h+='<div class="sec" style="display:flex;gap:1.5rem;align-items:center;flex-wrap:wrap;padding:1.25rem">';
+  h+='<div>'+jrEmblem(j.elo,170)+'</div><div style="flex:1;min-width:240px">';
+  h+='<div style="font-family:var(--mono);font-size:.62rem;letter-spacing:.14em;color:var(--tx3);text-transform:uppercase">Seu elo</div>';
+  h+='<div style="font-size:1.7rem;font-weight:800;color:'+e.c1+'">'+e.n+(jrDivisao(j)?' '+jrDivisao(j):'')+'</div>';
+  h+='<div style="font-family:var(--mono);font-size:.8rem;margin:.2rem 0 .6rem"><b>'+j.xp+' XP</b>'+(nxt&&j.diag_feito?' · próximo elo: '+nxt.n+' em '+nxt.xp+' XP':'')+'</div>';
+  if(nxt&&j.diag_feito){
+    var base=i===0?0:e.xp, pct=Math.max(0,Math.min(100,(j.xp-base)/(nxt.xp-base)*100));
+    h+='<div class="meta-bar-bg" style="height:12px"><div class="meta-bar-fill g" style="width:'+pct+'%"></div></div>';
+  }
+  if(j.diag_feito&&!j.simulador_aprovado&&i>=jrEloIdx('ouro')) h+='<div style="font-family:var(--mono);font-size:.68rem;color:var(--warn);margin-top:.5rem">🔒 O Ouro é o limite do simulador. Para a Platina é preciso ser aprovado no simulador pelo mentor.</div>';
+  if(sug!==j.elo&&jrEloIdx(sug)>jrEloIdx(j.elo)) h+='<div style="font-family:var(--mono);font-size:.68rem;color:var(--teal);margin-top:.5rem">⬆ Promoção sugerida: <b>'+jrElo(sug).n+'</b> — aguardando aprovação do mentor.</div>';
+  h+='</div></div>';
+
+  if(!j.diag_feito){
+    h+='<div class="sec" style="margin-top:1.25rem;padding:1.25rem;border:1px solid var(--acc)"><div class="sec-title">📝 Prova inicial</div><div style="font-family:var(--mono);font-size:.76rem;color:var(--tx2);line-height:1.8;margin-bottom:.8rem">Antes de começar, uma prova de nivelamento define o seu ponto de partida (de Ferro até Ouro). Responda sem consulta e com tranquilidade — a prova só pode ser feita uma vez e quem ainda não conhece o mercado começa no Ferro, sem penalidade.</div><button class="btn btn-p" onclick="jrStartExam(0)">Iniciar prova inicial</button></div>';
+  } else {
+    h+='<div class="sec" style="margin-top:1.25rem"><div class="sec-title">Trilha de módulos</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:.8rem">';
+    JR.modulos.filter(function(m){return m.ativo;}).forEach(function(m){
+      var st=m.id<j.modulo_atual?'done':m.id===j.modulo_atual?'now':'lock';
+      var col=st==='done'?'var(--gain)':st==='now'?'var(--acc)':'var(--tx3)';
+      var ult=JR.tentativas.filter(function(t){return t.modulo===m.id;})[0];
+      h+='<div style="border:1px solid '+(st==='now'?'var(--acc)':'var(--b2)')+';border-radius:var(--r);padding:.9rem;opacity:'+(st==='lock'?.55:1)+'">';
+      h+='<div style="display:flex;justify-content:space-between;align-items:center;font-family:var(--mono)"><span style="font-size:.62rem;color:var(--tx3)">MÓDULO '+m.id+'</span><span style="font-size:.7rem;color:'+col+';font-weight:700">'+(st==='done'?'✓ CONCLUÍDO':st==='now'?'EM ANDAMENTO':'🔒 BLOQUEADO')+'</span></div>';
+      h+='<div style="font-weight:700;margin:.3rem 0">'+esc(m.titulo)+'</div>';
+      if(m.descricao) h+='<div style="font-size:.72rem;color:var(--tx2);margin-bottom:.4rem">'+esc(m.descricao)+'</div>';
+      if(m.material&&st!=='lock') h+='<div style="font-size:.7rem;color:var(--tx3);margin-bottom:.4rem;white-space:pre-wrap">📚 '+esc(m.material)+'</div>';
+      if(st==='now'){
+        var pct=m.xp_necessario>0?Math.min(100,j.xp/m.xp_necessario*100):100;
+        h+='<div style="font-family:var(--mono);font-size:.66rem;color:var(--tx3);margin-bottom:.25rem">'+Math.min(j.xp,m.xp_necessario)+' / '+m.xp_necessario+' XP para liberar '+(m.tipo==='manual'?'a validação':'a prova')+'</div><div class="meta-bar-bg" style="height:8px"><div class="meta-bar-fill '+(pct>=100?'g':'a')+'" style="width:'+pct+'%"></div></div>';
+        if(m.tipo==='manual') h+='<div style="font-size:.68rem;color:var(--tx3);margin-top:.5rem">'+(pct>=100?'⏳ Aguardando aprovação do mentor.':'Validado pelo mentor após o XP necessário.')+'</div>';
+        else {
+          var cd=ult&&!ult.aprovado&&(Date.now()-new Date(ult.criado_em).getTime()<86400000);
+          h+='<button class="btn btn-p btn-sm" style="margin-top:.6rem" '+(pct<100||cd?'disabled':'')+' onclick="jrStartExam('+m.id+')">'+(cd?'Nova tentativa em 24h':pct<100?'Prova bloqueada':'Fazer prova')+'</button>';
+          if(ult&&!ult.aprovado) h+='<div style="font-size:.66rem;color:var(--stop);margin-top:.3rem">Última tentativa: '+ult.nota+'% (mínimo '+m.nota_min+'%)</div>';
+        }
+      }
+      h+='</div>';
+    });
+    h+='</div></div>';
+  }
+  h+='<div class="sec" style="margin-top:1.25rem"><div class="sec-title">Extrato de XP</div>';
+  if(!JR.eventos.length) h+='<div style="font-family:var(--mono);font-size:.72rem;color:var(--tx3);padding:.5rem">Nenhum XP ainda. Conclua estudos, cumpra missões e respeite o gerenciamento de risco.</div>';
+  else { h+='<table style="width:100%;border-collapse:collapse;font-family:var(--mono);font-size:.72rem">'; JR.eventos.forEach(function(x){h+='<tr style="border-top:1px solid var(--b1)"><td style="padding:.3rem .35rem">'+new Date(x.criado_em).toLocaleDateString('pt-BR')+'</td><td>'+esc(x.descricao||x.tipo)+'</td><td style="text-align:right;font-weight:700;color:'+(x.delta>=0?'var(--gain)':'var(--stop)')+'">'+(x.delta>=0?'+':'')+x.delta+' XP</td></tr>';}); h+='</table>'; }
+  h+='</div>';
+  // régua de elos
+  h+='<div class="sec" style="margin-top:1.25rem"><div class="sec-title">Elos</div><div style="display:flex;gap:.6rem;flex-wrap:wrap;justify-content:center">';
+  JR_ELOS.slice(1).forEach(function(x){h+='<div style="text-align:center;font-family:var(--mono);font-size:.62rem;opacity:'+(jrEloIdx(x.k)<=jrEloIdx(j.elo)?1:.4)+'">'+jrEmblem(x.k,92)+'<div>'+x.n+'</div><div style="color:var(--tx3)">'+x.xp+' XP</div></div>';});
+  h+='</div></div>';
+  host.innerHTML=h;
+}
+
+// ── Prova ───────────────────────────────────────────────────────────────
+function jrStartExam(modulo){
+  supabase.rpc('jornada_prova_questoes',{p_modulo:modulo}).then(function(res){
+    if(res.error){toast(res.error.message,'s');return;}
+    var qs=res.data||[]; if(!qs.length){toast('Sem questões cadastradas para esta prova','s');return;}
+    JR.exam={modulo:modulo,qs:qs,ans:{}};
+    jrRenderExam();
+  });
+}
+function jrRenderExam(){
+  var ex=JR.exam; if(!ex) return;
+  var h='<div style="font-family:var(--mono);font-size:.68rem;color:var(--tx3);margin-bottom:.8rem" id="jr-exam-cnt"></div>';
+  ex.qs.forEach(function(q,n){
+    var ops=Array.isArray(q.opcoes)?q.opcoes:JSON.parse(q.opcoes);
+    h+='<div style="margin-bottom:1.1rem"><div style="font-weight:700;font-size:.85rem;margin-bottom:.4rem">'+(n+1)+'. '+esc(q.enunciado)+'</div>';
+    ops.forEach(function(o,k){h+='<label style="display:flex;gap:.5rem;align-items:flex-start;padding:.3rem 0;font-size:.8rem;cursor:pointer"><input type="radio" name="jq-'+q.id+'" onchange="jrAnswer(&quot;'+q.id+'&quot;,'+k+')"> <span>'+esc(o)+'</span></label>';});
+    h+='</div>';
+  });
+  jrModal(ex.modulo===0?'📝 Prova inicial':'📝 Prova — Módulo '+ex.modulo,h,'<button class="btn btn-g" onclick="if(confirm(&quot;Sair da prova? As respostas serão perdidas.&quot;))jrCloseModal()">Sair</button><button class="btn btn-t" id="jr-exam-send" onclick="jrSubmitExam()" disabled>Enviar respostas</button>');
+  jrExamCount();
+}
+function jrAnswer(id,k){JR.exam.ans[id]=k;jrExamCount();}
+function jrExamCount(){
+  var ex=JR.exam; if(!ex)return; var n=Object.keys(ex.ans).length;
+  setText('jr-exam-cnt',n+' de '+ex.qs.length+' respondidas'); var b=$id('jr-exam-send'); if(b)b.disabled=n<ex.qs.length;
+}
+function jrSubmitExam(){
+  var ex=JR.exam; if(!ex)return;
+  if(!confirm('Enviar as respostas? Não será possível alterá-las.'))return;
+  var b=$id('jr-exam-send'); if(b){b.disabled=true;b.textContent='Corrigindo...';}
+  supabase.rpc('jornada_corrigir',{p_modulo:ex.modulo,p_respostas:ex.ans}).then(function(res){
+    if(res.error){toast(res.error.message,'s');if(b){b.disabled=false;b.textContent='Enviar respostas';}return;}
+    var r=res.data, h='<div style="text-align:center;padding:.5rem">';
+    if(ex.modulo===0){
+      h+=jrEmblem(r.elo,220)+'<div style="font-size:1.4rem;font-weight:800;margin:.5rem 0">Você começa no '+jrElo(r.elo).n+'</div><div style="font-family:var(--mono);font-size:.78rem;color:var(--tx2)">'+r.acertos+' de '+r.total+' questões ('+r.nota+'%) · Módulo inicial: '+r.modulo_atual+'</div><div style="font-size:.74rem;color:var(--tx3);margin-top:.6rem">Seu elo é a sua largada, não um rótulo. O XP vem do processo.</div>';
+    } else {
+      h+='<div style="font-size:2.4rem">'+(r.aprovado?'🏆':'📘')+'</div><div style="font-size:1.3rem;font-weight:800;color:'+(r.aprovado?'var(--gain)':'var(--stop)')+'">'+(r.aprovado?'Módulo concluído!':'Ainda não foi desta vez')+'</div><div style="font-family:var(--mono);font-size:.8rem;margin-top:.4rem">'+r.acertos+' de '+r.total+' · nota '+r.nota+'% (mínimo '+r.nota_min+'%)'+(r.aprovado?' · +'+r.bonus+' XP':'')+'</div>'+(r.aprovado?'':'<div style="font-size:.74rem;color:var(--tx3);margin-top:.6rem">Revise o material do módulo. Nova tentativa liberada em 24h.</div>');
+    }
+    h+='</div>';
+    JR.exam=null;
+    jrModal('Resultado',h,'<button class="btn btn-p" onclick="jrCloseModal();renderJornada()">Continuar</button>');
+  });
+}
+
+// ── Gestão: jogadores ───────────────────────────────────────────────────
+function jrRenderJogadores(){
+  supabase.from('jornada_jogador').select('*').order('xp',{ascending:false}).then(function(res){
+    JR.players=(res&&res.data)||[];
+    var h='<div class="sec"><div class="sec-title">Jogadores ('+JR.players.length+')</div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-family:var(--mono);font-size:.74rem"><tr style="color:var(--tx2);text-align:left"><th style="padding:.4rem">Operador</th><th>Elo</th><th style="text-align:right">XP</th><th style="text-align:center">Módulo</th><th>Simulador</th><th>Sugestão</th><th></th></tr>';
+    JR.players.forEach(function(p){
+      var sug=jrEloSugerido(p), mud=sug!==p.elo&&p.diag_feito;
+      h+='<tr style="border-top:1px solid var(--b1)"><td style="padding:.4rem;font-weight:700">'+esc(p.nome||'—')+'</td><td><span style="display:inline-flex;align-items:center;gap:.4rem">'+jrEmblem(p.elo,34)+jrElo(p.elo).n+(jrDivisao(p)?' '+jrDivisao(p):'')+'</span></td><td style="text-align:right">'+p.xp+'</td><td style="text-align:center">'+(p.diag_feito?p.modulo_atual:'—')+'</td><td>'+(p.simulador_aprovado?'✅':'—')+'</td><td>'+(mud?'<b style="color:'+(jrEloIdx(sug)>jrEloIdx(p.elo)?'var(--gain)':'var(--stop)')+'">'+(jrEloIdx(sug)>jrEloIdx(p.elo)?'⬆ ':'⬇ ')+jrElo(sug).n+'</b>':'—')+'</td><td style="text-align:right;white-space:nowrap">';
+      if(jrIsAprov()){
+        h+='<button class="btn btn-g btn-sm" onclick="jrXpModal(&quot;'+p.user_id+'&quot;)">± XP</button> <button class="btn btn-g btn-sm" onclick="jrEloModal(&quot;'+p.user_id+'&quot;)">⚙ Elo</button> ';
+        var m=JR.modulos.filter(function(x){return x.id===p.modulo_atual;})[0];
+        if(m&&m.tipo==='manual'&&p.xp>=m.xp_necessario&&p.diag_feito) h+='<button class="btn btn-t btn-sm" onclick="jrAprovarManual(&quot;'+p.user_id+'&quot;)">✅ Aprovar mód. '+m.id+'</button> ';
+        if(mud) h+='<button class="btn btn-t btn-sm" onclick="jrAplicarSugestao(&quot;'+p.user_id+'&quot;)">Aplicar</button> ';
+      }
+      h+='<button class="btn btn-g btn-sm" onclick="jrHistorico(&quot;'+p.user_id+'&quot;)">📜</button></td></tr>';
+    });
+    h+='</table></div></div>';
+    setHtml('jr-body',h);
+  });
+}
+function jrPlayer(id){return JR.players.filter(function(p){return p.user_id===id;})[0];}
+function jrXpModal(id){
+  var p=jrPlayer(id);if(!p)return;
+  jrModal('± XP — '+(p.nome||''),'<div style="display:flex;flex-direction:column;gap:.7rem"><div class="fg"><label>Valor (use negativo para descontar)</label><input type="number" id="jrx-v" step="10" placeholder="ex.: 50 ou -30"></div><div class="fg"><label>Justificativa (obrigatória)</label><input type="text" id="jrx-d" maxlength="160" placeholder="ex.: Missão: diário preenchido por 5 dias"></div></div>','<button class="btn btn-g" onclick="jrCloseModal()">Cancelar</button><button class="btn btn-t" onclick="jrXpSave(&quot;'+id+'&quot;)">Lançar</button>');
+}
+function jrXpSave(id){
+  var v=parseInt($id('jrx-v').value,10), d=($id('jrx-d').value||'').trim();
+  if(!v){toast('Informe o valor','s');return;} if(!d){toast('Informe a justificativa','s');return;}
+  supabase.from('jornada_xp_eventos').insert({user_id:id,delta:v,tipo:'manual',descricao:d,criado_por:currentUser.id}).then(function(res){
+    if(res.error){toast('Erro: '+res.error.message,'s');return;}
+    jrCloseModal();toast('XP lançado','g');jrRenderJogadores();
+  });
+}
+function jrEloModal(id){
+  var p=jrPlayer(id);if(!p)return;
+  var o=JR_ELOS.map(function(e){return '<option value="'+e.k+'"'+(e.k===p.elo?' selected':'')+'>'+e.n+'</option>';}).join('');
+  var mo=''; for(var i=1;i<=Math.max(8,JR.modulos.length);i++) mo+='<option value="'+i+'"'+(i===p.modulo_atual?' selected':'')+'>'+i+'</option>';
+  jrModal('⚙ Elo — '+(p.nome||''),'<div style="display:flex;flex-direction:column;gap:.7rem"><div class="frow"><div class="fg"><label>Elo</label><select id="jre-elo">'+o+'</select></div><div class="fg"><label>Módulo atual</label><select id="jre-mod">'+mo+'</select></div></div><label style="display:flex;gap:.5rem;align-items:center;font-family:var(--mono);font-size:.74rem"><input type="checkbox" id="jre-sim"'+(p.simulador_aprovado?' checked':'')+'> Aprovado no simulador (libera Platina em diante)</label><label style="display:flex;gap:.5rem;align-items:center;font-family:var(--mono);font-size:.74rem"><input type="checkbox" id="jre-diag"'+(p.diag_feito?' checked':'')+'> Prova inicial concluída (desmarque para refazer)</label><div class="fg"><label>Justificativa (obrigatória)</label><input type="text" id="jre-d" maxlength="160"></div></div>','<button class="btn btn-g" onclick="jrCloseModal()">Cancelar</button><button class="btn btn-t" onclick="jrEloSave(&quot;'+id+'&quot;)">Salvar</button>');
+}
+function jrEloSave(id){
+  var p=jrPlayer(id), d=($id('jre-d').value||'').trim(); if(!p)return;
+  if(!d){toast('Informe a justificativa','s');return;}
+  var row={elo:$id('jre-elo').value,modulo_atual:parseInt($id('jre-mod').value,10),simulador_aprovado:$id('jre-sim').checked,diag_feito:$id('jre-diag').checked,atualizado_em:new Date().toISOString()};
+  supabase.from('jornada_jogador').update(row).eq('user_id',id).then(function(res){
+    if(res.error){toast('Erro: '+res.error.message,'s');return;}
+    var desc='Ajuste do mentor: '+jrElo(p.elo).n+' → '+jrElo(row.elo).n+' (módulo '+row.modulo_atual+') — '+d;
+    supabase.from('jornada_xp_eventos').insert({user_id:id,delta:0,tipo:'elo',descricao:desc,criado_por:currentUser.id}).then(function(){});
+    jrCloseModal();toast('Elo atualizado','g');jrRenderJogadores();
+  });
+}
+function jrAplicarSugestao(id){
+  var p=jrPlayer(id);if(!p)return; var sug=jrEloSugerido(p);
+  if(!confirm('Alterar '+(p.nome||'')+' de '+jrElo(p.elo).n+' para '+jrElo(sug).n+'?'))return;
+  supabase.from('jornada_jogador').update({elo:sug,atualizado_em:new Date().toISOString()}).eq('user_id',id).then(function(res){
+    if(res.error){toast('Erro: '+res.error.message,'s');return;}
+    supabase.from('jornada_xp_eventos').insert({user_id:id,delta:0,tipo:'elo',descricao:'Elo: '+jrElo(p.elo).n+' → '+jrElo(sug).n+' (sugestão do sistema aprovada)',criado_por:currentUser.id}).then(function(){});
+    toast('Elo atualizado','g');jrRenderJogadores();
+  });
+}
+function jrAprovarManual(id){
+  var p=jrPlayer(id);if(!p)return;
+  var m=JR.modulos.filter(function(x){return x.id===p.modulo_atual;})[0];if(!m)return;
+  if(!confirm('Aprovar o módulo '+m.id+' ('+m.titulo+') de '+(p.nome||'')+'?'+(m.titulo.toLowerCase().indexOf('simulador')>=0?'\nIsso também marca o simulador como aprovado (libera Platina em diante).':'')))return;
+  var row={modulo_atual:p.modulo_atual+1,atualizado_em:new Date().toISOString()};
+  if(m.titulo.toLowerCase().indexOf('simulador')>=0) row.simulador_aprovado=true;
+  supabase.from('jornada_jogador').update(row).eq('user_id',id).then(function(res){
+    if(res.error){toast('Erro: '+res.error.message,'s');return;}
+    if(m.bonus_xp) supabase.from('jornada_xp_eventos').insert({user_id:id,delta:m.bonus_xp,tipo:'prova',descricao:'Módulo '+m.id+' aprovado pelo mentor: '+m.titulo,criado_por:currentUser.id}).then(function(){});
+    toast('Módulo aprovado','g');jrRenderJogadores();
+  });
+}
+function jrHistorico(id){
+  var p=jrPlayer(id);if(!p)return;
+  supabase.from('jornada_xp_eventos').select('*').eq('user_id',id).order('criado_em',{ascending:false}).limit(60).then(function(res){
+    var ev=(res&&res.data)||[], h='<table style="width:100%;border-collapse:collapse;font-family:var(--mono);font-size:.72rem">';
+    if(!ev.length) h='<div style="font-family:var(--mono);font-size:.72rem;color:var(--tx3)">Sem lançamentos.</div>';
+    else ev.forEach(function(x){h+='<tr style="border-top:1px solid var(--b1)"><td style="padding:.3rem .35rem">'+new Date(x.criado_em).toLocaleDateString('pt-BR')+'</td><td>'+esc(x.descricao||x.tipo)+'</td><td style="text-align:right;font-weight:700;color:'+(x.delta>=0?'var(--gain)':'var(--stop)')+'">'+(x.delta>0?'+':'')+x.delta+'</td></tr>';});
+    jrModal('📜 Histórico — '+(p.nome||''),h+(ev.length?'</table>':''));
+  });
+}
+
+// ── Gestão: questões ────────────────────────────────────────────────────
+function jrRenderQuestoes(){
+  Promise.all([supabase.from('jornada_questoes').select('*').order('modulo').order('dificuldade'),supabase.from('jornada_gabarito').select('*')]).then(function(rs){
+    var gab={}; ((rs[1]&&rs[1].data)||[]).forEach(function(g){gab[g.questao_id]=g.correta;});
+    JR.questoes=((rs[0]&&rs[0].data)||[]).map(function(q){q.correta=gab[q.id];return q;});
+    var f=(JR.qFiltro===undefined?'0':JR.qFiltro);
+    var mods='<option value="0"'+(f==='0'?' selected':'')+'>Prova inicial (0)</option>'; JR.modulos.forEach(function(m){mods+='<option value="'+m.id+'"'+(String(m.id)===f?' selected':'')+'>Módulo '+m.id+' — '+esc(m.titulo)+'</option>';});
+    var list=JR.questoes.filter(function(q){return String(q.modulo)===f;});
+    var h='<div class="sec"><div style="display:flex;gap:.6rem;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:.8rem"><select id="jrq-f" onchange="JR.qFiltro=this.value;jrRenderQuestoes()" style="font-family:var(--mono);font-size:.72rem;background:var(--s3);border:1px solid var(--b2);border-radius:var(--r);padding:.35rem .6rem;color:var(--tx)">'+mods+'</select>'+(jrIsCurador()?'<button class="btn btn-p btn-sm" onclick="jrQuestaoModal()">+ Nova questão</button>':'')+'</div>';
+    h+='<div style="font-family:var(--mono);font-size:.68rem;color:var(--tx3);margin-bottom:.5rem">'+list.length+' questão(ões) · ativas: '+list.filter(function(q){return q.ativo;}).length+'</div>';
+    list.forEach(function(q){
+      var ops=Array.isArray(q.opcoes)?q.opcoes:JSON.parse(q.opcoes);
+      h+='<div style="border:1px solid var(--b2);border-radius:var(--r);padding:.7rem .9rem;margin-bottom:.5rem;opacity:'+(q.ativo?1:.5)+'"><div style="display:flex;justify-content:space-between;gap:.6rem"><div style="font-size:.8rem;font-weight:700">'+esc(q.enunciado)+'</div><span style="font-family:var(--mono);font-size:.62rem;color:var(--tx3);white-space:nowrap">Nível '+q.dificuldade+'</span></div>';
+      ops.forEach(function(o,k){h+='<div style="font-size:.74rem;color:'+(k===q.correta?'var(--gain)':'var(--tx2)')+'">'+(k===q.correta?'✔ ':'○ ')+esc(o)+'</div>';});
+      if(jrIsCurador()) h+='<div style="margin-top:.4rem;display:flex;gap:.4rem"><button class="btn btn-g btn-sm" onclick="jrQuestaoModal(&quot;'+q.id+'&quot;)">✏ Editar</button><button class="btn btn-g btn-sm" onclick="jrQuestaoAtivo(&quot;'+q.id+'&quot;,'+(!q.ativo)+')">'+(q.ativo?'Desativar':'Ativar')+'</button></div>';
+      h+='</div>';
+    });
+    h+='</div>'; setHtml('jr-body',h);
+  });
+}
+function jrQuestaoAtivo(id,v){supabase.from('jornada_questoes').update({ativo:v}).eq('id',id).then(function(r){if(r.error)toast('Erro: '+r.error.message,'s');jrRenderQuestoes();});}
+function jrQuestaoModal(id){
+  var q=id?JR.questoes.filter(function(x){return x.id===id;})[0]:null; var ops=q?(Array.isArray(q.opcoes)?q.opcoes:JSON.parse(q.opcoes)):['','','',''];
+  var f=JR.qFiltro===undefined?'0':JR.qFiltro;
+  var mo='<option value="0">Prova inicial (0)</option>'; JR.modulos.forEach(function(m){mo+='<option value="'+m.id+'">Módulo '+m.id+' — '+esc(m.titulo)+'</option>';});
+  var h='<div style="display:flex;flex-direction:column;gap:.7rem"><div class="frow"><div class="fg"><label>Prova</label><select id="jq-mod">'+mo+'</select></div><div class="fg"><label>Nível (1 a 4)</label><select id="jq-dif"><option value="1">1 — Ferro</option><option value="2">2 — Bronze</option><option value="3">3 — Prata</option><option value="4">4 — Ouro</option></select></div></div><div class="fg"><label>Enunciado</label><textarea id="jq-en" rows="3" style="width:100%"></textarea></div>';
+  for(var k=0;k<4;k++) h+='<div class="fg"><label style="display:flex;gap:.5rem;align-items:center"><input type="radio" name="jq-ok" value="'+k+'"> Alternativa '+String.fromCharCode(65+k)+' (marque a correta)</label><input type="text" id="jq-o'+k+'"></div>';
+  h+='<div class="fg"><label>Explicação (exibida na equipe)</label><input type="text" id="jq-ex"></div></div>';
+  jrModal(q?'Editar questão':'Nova questão',h,'<button class="btn btn-g" onclick="jrCloseModal()">Cancelar</button><button class="btn btn-t" onclick="jrQuestaoSave('+(q?'&quot;'+q.id+'&quot;':'null')+')">Salvar</button>');
+  $id('jq-mod').value=q?q.modulo:f; $id('jq-dif').value=q?q.dificuldade:1; $id('jq-en').value=q?q.enunciado:''; $id('jq-ex').value=q?(q.explicacao||''):'';
+  for(var i=0;i<4;i++) $id('jq-o'+i).value=ops[i]||'';
+  if(q){var r=document.querySelector('input[name=jq-ok][value="'+q.correta+'"]');if(r)r.checked=true;}
+}
+function jrQuestaoSave(id){
+  var ops=[0,1,2,3].map(function(i){return ($id('jq-o'+i).value||'').trim();}), en=($id('jq-en').value||'').trim();
+  var ok=document.querySelector('input[name=jq-ok]:checked');
+  if(!en||ops.some(function(o){return !o;})){toast('Preencha o enunciado e as 4 alternativas','s');return;}
+  if(!ok){toast('Marque a alternativa correta','s');return;}
+  var qid=id||(window.crypto&&crypto.randomUUID?crypto.randomUUID():null); if(!qid){toast('Navegador sem suporte','s');return;}
+  var row={id:qid,modulo:parseInt($id('jq-mod').value,10),dificuldade:parseInt($id('jq-dif').value,10),enunciado:en,opcoes:ops,explicacao:($id('jq-ex').value||'').trim()||null,ativo:true};
+  if(id){var old=JR.questoes.filter(function(x){return x.id===id;})[0];row.ativo=old?old.ativo:true;}
+  supabase.from('jornada_questoes').upsert(row,{onConflict:'id'}).then(function(r1){
+    if(r1.error){toast('Erro: '+r1.error.message,'s');return;}
+    supabase.from('jornada_gabarito').upsert({questao_id:qid,correta:parseInt(ok.value,10)},{onConflict:'questao_id'}).then(function(r2){
+      if(r2.error){toast('Erro no gabarito: '+r2.error.message,'s');return;}
+      JR.qFiltro=String(row.modulo);jrCloseModal();toast('Questão salva','g');jrRenderQuestoes();
+    });
+  });
+}
+
+// ── Gestão: módulos ─────────────────────────────────────────────────────
+function jrRenderModulos(){
+  var h='<div class="sec"><div class="sec-title">Módulos</div><div style="font-family:var(--mono);font-size:.68rem;color:var(--tx3);margin-bottom:.6rem">XP necessário é o total acumulado do jogador para liberar a prova (ou a validação do mentor).</div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-family:var(--mono);font-size:.74rem"><tr style="color:var(--tx2);text-align:left"><th style="padding:.4rem">#</th><th>Título</th><th>Tipo</th><th style="text-align:right">XP nec.</th><th style="text-align:right">Nota mín.</th><th style="text-align:right">Questões</th><th style="text-align:right">Bônus</th><th>Ativo</th><th></th></tr>';
+  JR.modulos.forEach(function(m){h+='<tr style="border-top:1px solid var(--b1)"><td style="padding:.4rem">'+m.id+'</td><td>'+esc(m.titulo)+'</td><td>'+m.tipo+'</td><td style="text-align:right">'+m.xp_necessario+'</td><td style="text-align:right">'+m.nota_min+'%</td><td style="text-align:right">'+m.qtd_questoes+'</td><td style="text-align:right">+'+m.bonus_xp+'</td><td>'+(m.ativo?'✅':'—')+'</td><td>'+(jrIsCurador()?'<button class="btn btn-g btn-sm" onclick="jrModuloModal('+m.id+')">✏ Editar</button>':'')+'</td></tr>';});
+  h+='</table></div></div>'; setHtml('jr-body',h);
+}
+function jrModuloModal(id){
+  var m=JR.modulos.filter(function(x){return x.id===id;})[0];if(!m)return;
+  var h='<div style="display:flex;flex-direction:column;gap:.7rem"><div class="fg"><label>Título</label><input type="text" id="jm-t"></div><div class="fg"><label>Descrição</label><input type="text" id="jm-d"></div><div class="fg"><label>Material de estudo (links e orientações exibidos ao jogador)</label><textarea id="jm-m" rows="4" style="width:100%"></textarea></div><div class="frow"><div class="fg"><label>Tipo</label><select id="jm-tp"><option value="prova">Prova</option><option value="manual">Validação do mentor</option></select></div><div class="fg"><label>XP necessário</label><input type="number" id="jm-x" step="50" min="0"></div></div><div class="frow"><div class="fg"><label>Nota mínima (%)</label><input type="number" id="jm-n" min="1" max="100"></div><div class="fg"><label>Nº de questões</label><input type="number" id="jm-q" min="1"></div><div class="fg"><label>Bônus de XP</label><input type="number" id="jm-b" step="10"></div></div><label style="display:flex;gap:.5rem;align-items:center;font-family:var(--mono);font-size:.74rem"><input type="checkbox" id="jm-a"> Módulo ativo</label></div>';
+  jrModal('Editar módulo '+m.id,h,'<button class="btn btn-g" onclick="jrCloseModal()">Cancelar</button><button class="btn btn-t" onclick="jrModuloSave('+m.id+')">Salvar</button>');
+  $id('jm-t').value=m.titulo;$id('jm-d').value=m.descricao||'';$id('jm-m').value=m.material||'';$id('jm-tp').value=m.tipo;$id('jm-x').value=m.xp_necessario;$id('jm-n').value=m.nota_min;$id('jm-q').value=m.qtd_questoes;$id('jm-b').value=m.bonus_xp;$id('jm-a').checked=m.ativo;
+}
+function jrModuloSave(id){
+  var row={titulo:($id('jm-t').value||'').trim(),descricao:($id('jm-d').value||'').trim()||null,material:($id('jm-m').value||'').trim()||null,tipo:$id('jm-tp').value,xp_necessario:parseInt($id('jm-x').value,10)||0,nota_min:parseInt($id('jm-n').value,10)||70,qtd_questoes:parseInt($id('jm-q').value,10)||10,bonus_xp:parseInt($id('jm-b').value,10)||0,ativo:$id('jm-a').checked};
+  if(!row.titulo){toast('Informe o título','s');return;}
+  supabase.from('jornada_modulos').update(row).eq('id',id).then(function(r){
+    if(r.error){toast('Erro: '+r.error.message,'s');return;}
+    jrCloseModal();toast('Módulo atualizado','g');renderJornada();
+  });
+}
+
+// ── Gestão: equipe (aprovador / curador) ────────────────────────────────
+function jrRenderEquipe(){
+  supabase.from('jornada_staff').select('*').then(function(res){
+    JR.staffList=(res&&res.data)||[];
+    var names={}; (gestorProfiles||[]).forEach(function(p){names[p.id]=p.name;});
+    var h='<div class="sec"><div class="sec-title">🛡 Equipe da Jornada</div><div style="font-family:var(--mono);font-size:.68rem;color:var(--tx3);margin-bottom:.7rem;line-height:1.7"><b>Aprovador:</b> concede/desconta XP, aplica promoções e rebaixamentos, aprova o simulador. <b>Curador:</b> organiza módulos, materiais e questões. O gestor tem as duas funções.</div>';
+    h+='<div style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:flex-end;margin-bottom:1rem"><div class="fg" style="min-width:240px"><label>Pessoa</label><select id="jrs-u"><option value="">— selecione —</option>'+(gestorProfiles||[]).map(function(p){return '<option value="'+p.id+'">'+esc(p.name||p.id)+'</option>';}).join('')+'</select></div><label style="font-family:var(--mono);font-size:.74rem"><input type="checkbox" id="jrs-a" checked> Aprovador</label><label style="font-family:var(--mono);font-size:.74rem"><input type="checkbox" id="jrs-c"> Curador</label><button class="btn btn-t btn-sm" onclick="jrStaffSave()">Salvar</button></div>';
+    if(!JR.staffList.length) h+='<div style="font-family:var(--mono);font-size:.72rem;color:var(--tx3)">Nenhum mentor cadastrado além do gestor.</div>';
+    JR.staffList.forEach(function(s){h+='<div style="display:flex;gap:.8rem;align-items:center;font-family:var(--mono);font-size:.76rem;padding:.35rem 0;border-top:1px solid var(--b1)"><b>'+esc(names[s.user_id]||s.user_id)+'</b><span>'+(s.aprovador?'Aprovador':'')+(s.aprovador&&s.curador?' + ':'')+(s.curador?'Curador':'')+'</span><button class="btn btn-del btn-sm" style="margin-left:auto" onclick="jrStaffDel(&quot;'+s.user_id+'&quot;)">Remover</button></div>';});
+    h+='</div>'; setHtml('jr-body',h);
+  });
+}
+function jrStaffSave(){
+  var u=$id('jrs-u').value; if(!u){toast('Selecione a pessoa','s');return;}
+  supabase.from('jornada_staff').upsert({user_id:u,aprovador:$id('jrs-a').checked,curador:$id('jrs-c').checked},{onConflict:'user_id'}).then(function(r){
+    if(r.error){toast('Erro: '+r.error.message,'s');return;} toast('Equipe atualizada','g');jrRenderEquipe();
+  });
+}
+function jrStaffDel(u){ if(!confirm('Remover esta pessoa da equipe da Jornada?'))return; supabase.from('jornada_staff').delete().eq('user_id',u).then(function(){jrRenderEquipe();}); }
 
 // ══════════════════════════════════════════════════════════════════════
 // ESTUDOS — biblioteca compartilhada (Supabase Storage privado + tabela estudos)
