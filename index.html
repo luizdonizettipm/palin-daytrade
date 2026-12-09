@@ -4279,6 +4279,7 @@ function onProfitCsvSelected(input){
   reader.readAsText(file, 'ISO-8859-1');
 }
 
+function profitQtd(v){var n=parseFloat(String(v||'').trim().replace(/\./g,'').replace(',','.'));return isNaN(n)?0:Math.abs(Math.round(n));}
 function parseProfitCsv(text, fname){
   profitParsed = [];
 
@@ -4335,6 +4336,7 @@ function parseProfitCsv(text, fname){
 
   var iAtivo    = fc('Ativo');
   var iAbertura = fc('Abertura');
+  var iQtdC = fc('Qtd Compra'), iQtdV = fc('Qtd Venda');
 
   // Pontos: 'Res. Operacao (%)' col 14 in standard format
   var iPts = fc('Res. Operacao (%)');
@@ -4389,10 +4391,11 @@ function parseProfitCsv(text, fname){
     var tipo = pts > 0 ? 'GAIN' : 'STOP';
     var absPts = Math.abs(pts);
     var ts = new Date(isoDate + 'T' + timeStr).getTime() || 0;
+    var qtdOp = Math.max(profitQtd(iQtdC>=0?cols[iQtdC]:''), profitQtd(iQtdV>=0?cols[iQtdV]:'')) || null;
 
     profitParsed.push({
       id: uid(), date: isoDate, time: timeStr, ts: ts,
-      tipo: tipo, pts: absPts, val: val, obs: ativo
+      tipo: tipo, pts: absPts, val: val, obs: ativo, qtd: qtdOp, origem: 'csv'
     });
   }
 
@@ -5792,7 +5795,7 @@ function loadAllUserData(callback){
       .then(function(res){
         if(res.data){
           var sbOps=res.data.map(function(r){
-            return{id:r.id,date:r.date,time:r.time,ts:r.ts,tipo:r.tipo,pts:parseFloat(r.pts),val:parseFloat(r.val),obs:r.obs||''};
+            return{id:r.id,date:r.date,time:r.time,ts:r.ts,tipo:r.tipo,pts:parseFloat(r.pts),val:parseFloat(r.val),obs:r.obs||'',qtd:r.qtd||null,origem:r.origem||null};
           });
           // Merge: keep local ops whose IDs are not in Supabase (not yet synced)
           var localOps=[];
@@ -5990,7 +5993,7 @@ function sbPushOps(ops, acct){
   }
   q.then(function(){
     var rows=ops.filter(function(o){return dates[o.date];}).map(function(o){
-      return{id:o.id,user_id:uid,account_type:account,date:o.date,time:o.time,ts:o.ts,tipo:o.tipo,pts:o.pts,val:o.val||0,obs:o.obs||''};
+      return{id:o.id,user_id:uid,account_type:account,date:o.date,time:o.time,ts:o.ts,tipo:o.tipo,pts:o.pts,val:o.val||0,obs:o.obs||'',qtd:o.qtd||null,origem:o.origem||null};
     });
     if(!rows.length)return;
     supabase.from('operations').insert(rows).then(function(res){
@@ -8129,6 +8132,7 @@ function profitParseRows(text){
   function norm(t){return t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');}
   function fc(n){var k=norm(n),i;for(i=0;i<headers.length;i++){if(norm(headers[i])===k)return i;}for(i=0;i<headers.length;i++){if(norm(headers[i]).indexOf(k)>=0)return i;}return -1;}
   var iAtivo=fc('Ativo'), iAb=fc('Abertura'), iPts=fc('Res. Operacao (%)'); if(iPts<0) iPts=fc('Res. Intervalo (%)');
+  var iQc=fc('Qtd Compra'), iQv=fc('Qtd Venda');
   var iVal=-1; for(var j=0;j<headers.length;j++){var hn=norm(headers[j]);if(hn.indexOf('res. operacao')>=0&&hn.indexOf('%')<0){iVal=j;break;}}
   if(iVal<0) iVal=fc('Res. Intervalo Bruto');
   if(iAb<0||iPts<0) return {err:'Colunas essenciais não encontradas: '+headers.join(' | ')};
@@ -8141,7 +8145,7 @@ function profitParseRows(text){
     var iso=dp[2]+'-'+dp[1]+'-'+dp[0], tm=dt.length>1?dt[1].slice(0,5):'09:00';
     var pts=parseFloat((cols[iPts]||'').trim().replace(/\./g,'').replace(',','.')); if(isNaN(pts)||pts===0){errors++;continue;}
     var val=0; if(iVal>=0&&cols[iVal]) val=Math.abs(parseFloat((cols[iVal]||'').trim().replace(/\./g,'').replace(',','.'))||0);
-    rows.push({date:iso,time:tm,ts:new Date(iso+'T'+tm).getTime()||0,tipo:pts>0?'GAIN':'STOP',pts:Math.abs(pts),val:val,obs:iAtivo>=0?(cols[iAtivo]||'').trim():''});
+    rows.push({date:iso,time:tm,ts:new Date(iso+'T'+tm).getTime()||0,tipo:pts>0?'GAIN':'STOP',pts:Math.abs(pts),val:val,obs:iAtivo>=0?(cols[iAtivo]||'').trim():'',qtd:Math.max(profitQtd(iQc>=0?cols[iQc]:''),profitQtd(iQv>=0?cols[iQv]:''))||null,origem:'csv'});
   }
   if(!rows.length) return {err:'Nenhuma operação válida encontrada ('+errors+' linha(s) ignorada(s)).'};
   return {rows:rows,errors:errors};
@@ -8199,7 +8203,7 @@ function m2ImpConfirm(){
   var dates={}; m2ImpRows.forEach(function(o){dates[o.date]=1;}); var dl=Object.keys(dates);
   if(!confirm('Importar '+m2ImpRows.length+' operações em '+dl.length+' data(s) para '+p.name+' (conta '+acct.toUpperCase()+')?\nOperações já existentes nessas datas serão substituídas.')) return;
   var btn=$id('m2imp-btn'); btn.disabled=true; btn.textContent='Importando...';
-  var rows=m2ImpRows.map(function(o){return {id:uid(),user_id:p.user_id,account_type:acct,date:o.date,time:o.time,ts:o.ts,tipo:o.tipo,pts:o.pts,val:o.val,obs:o.obs};});
+  var rows=m2ImpRows.map(function(o){return {id:uid(),user_id:p.user_id,account_type:acct,date:o.date,time:o.time,ts:o.ts,tipo:o.tipo,pts:o.pts,val:o.val,obs:o.obs,qtd:o.qtd||null,origem:'csv'};});
   function fail(msg){ btn.disabled=false; btn.textContent='Importar'; toast('Erro: '+msg,'s'); }
   supabase.from('operations').delete().eq('user_id',p.user_id).eq('account_type',acct).in('date',dl).then(function(d){
     if(d.error){ fail(d.error.message); return; }
@@ -8238,7 +8242,7 @@ function jrElo(k){return JR_ELOS[jrEloIdx(k)];}
 function jrIsStaff(){return getRole()==='gestor'||!!(JR.staff&&(JR.staff.aprovador||JR.staff.curador));}
 function jrIsAprov(){return getRole()==='gestor'||!!(JR.staff&&JR.staff.aprovador);}
 function jrIsCurador(){return getRole()==='gestor'||!!(JR.staff&&JR.staff.curador);}
-function jrIsPlayer(){var r=getRole();return r==='trader'||r==='metodo2';}
+function jrIsPlayer(){var r=getRole();return r==='trader'||r==='metodo2'||r==='apuracao';}
 
 // Elo sugerido pelo XP (trava em Ouro até o simulador ser aprovado). Quem aprova é o mentor.
 function jrEloSugerido(j){
@@ -8399,12 +8403,28 @@ function jrLoad(cb){
   var pend=0,done=function(){pend--;if(pend<=0&&cb)cb();};
   pend++; supabase.from('jornada_staff').select('*').eq('user_id',currentUser.id).maybeSingle().then(function(r){JR.staff=(r&&r.data)||null;done();});
   pend++; supabase.from('jornada_modulos').select('*').order('id').then(function(r){JR.modulos=(r&&r.data)||[];done();});
+  var agora=Date.now(), precisaSync=!JR.syncAt||agora-JR.syncAt>60000;
   if(jrIsPlayer()){
-    pend++; supabase.rpc('jornada_entrar').then(function(){
-      supabase.from('jornada_jogador').select('*').eq('user_id',currentUser.id).maybeSingle().then(function(r){JR.me=(r&&r.data)||null;done();});
-    });
-    pend++; supabase.from('jornada_xp_eventos').select('*').eq('user_id',currentUser.id).order('criado_em',{ascending:false}).limit(30).then(function(r){JR.eventos=(r&&r.data)||[];done();});
-    pend++; supabase.from('jornada_tentativas').select('*').eq('user_id',currentUser.id).order('criado_em',{ascending:false}).then(function(r){JR.tentativas=(r&&r.data)||[];done();});
+    pend++;
+    supabase.rpc('jornada_entrar').then(function(){
+      return precisaSync?supabase.rpc('jornada_sincronizar'):null;
+    }).then(function(){
+      if(precisaSync) JR.syncAt=Date.now();
+      return Promise.all([
+        supabase.from('jornada_jogador').select('*').eq('user_id',currentUser.id).maybeSingle(),
+        supabase.from('jornada_xp_eventos').select('*').eq('user_id',currentUser.id).order('criado_em',{ascending:false}).limit(40),
+        supabase.from('jornada_tentativas').select('*').eq('user_id',currentUser.id).order('criado_em',{ascending:false}),
+        supabase.from('jornada_limites').select('*').eq('user_id',currentUser.id).maybeSingle(),
+        supabase.from('jornada_dias').select('*').eq('user_id',currentUser.id).order('data',{ascending:false}).limit(10),
+        supabase.from('jornada_config').select('corte').eq('id',1).maybeSingle()
+      ]);
+    }).then(function(rs){
+      JR.me=(rs[0]&&rs[0].data)||null; JR.eventos=(rs[1]&&rs[1].data)||[]; JR.tentativas=(rs[2]&&rs[2].data)||[];
+      JR.lim=(rs[3]&&rs[3].data)||null; JR.dias=(rs[4]&&rs[4].data)||[]; JR.corte=(rs[5]&&rs[5].data&&rs[5].data.corte)||null;
+      done();
+    }).catch(function(){done();});
+  } else if(jrIsStaff()&&precisaSync){
+    pend++; supabase.rpc('jornada_sincronizar_todos').then(function(){JR.syncAt=Date.now();done();}).catch(function(){done();});
   }
 }
 
@@ -8451,6 +8471,7 @@ function jrRenderJogo(){
   if(sug!==j.elo&&jrEloIdx(sug)>jrEloIdx(j.elo)) h+='<div style="font-family:var(--mono);font-size:.68rem;color:var(--teal);margin-top:.5rem">⬆ Promoção sugerida: <b>'+jrElo(sug).n+'</b> — aguardando aprovação do mentor.</div>';
   h+='</div></div>';
 
+  h+=jrCardOperacoes();
   if(!j.diag_feito){
     h+='<div class="sec" style="margin-top:1.25rem;padding:1.25rem;border:1px solid var(--acc)"><div class="sec-title">📝 Prova inicial</div><div style="font-family:var(--mono);font-size:.76rem;color:var(--tx2);line-height:1.8;margin-bottom:.8rem">Antes de começar, uma prova de nivelamento define o seu ponto de partida (de Ferro até Ouro). Responda sem consulta e com tranquilidade — a prova só pode ser feita uma vez e quem ainda não conhece o mercado começa no Ferro, sem penalidade.</div><button class="btn btn-p" onclick="jrStartExam(0)">Iniciar prova inicial</button></div>';
   } else {
@@ -8535,14 +8556,14 @@ function jrSubmitExam(){
 
 // ── Gestão: jogadores ───────────────────────────────────────────────────
 function jrRenderJogadores(){
-  supabase.from('jornada_jogador').select('*').order('xp',{ascending:false}).then(function(res){
-    JR.players=(res&&res.data)||[];
-    var h='<div class="sec"><div class="sec-title">Jogadores ('+JR.players.length+')</div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-family:var(--mono);font-size:.74rem"><tr style="color:var(--tx2);text-align:left"><th style="padding:.4rem">Operador</th><th>Elo</th><th style="text-align:right">XP</th><th style="text-align:center">Módulo</th><th>Simulador</th><th>Sugestão</th><th></th></tr>';
+  Promise.all([supabase.from('jornada_jogador').select('*').order('xp',{ascending:false}),supabase.from('jornada_limites').select('*')]).then(function(rr){
+    var res=rr[0]; JR.players=(res&&res.data)||[]; JR.limMap={}; ((rr[1]&&rr[1].data)||[]).forEach(function(l){JR.limMap[l.user_id]=l;});
+    var h='<div class="sec"><div class="sec-title">Jogadores ('+JR.players.length+')</div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-family:var(--mono);font-size:.74rem"><tr style="color:var(--tx2);text-align:left"><th style="padding:.4rem">Operador</th><th>Elo</th><th style="text-align:right">XP</th><th style="text-align:center">Módulo</th><th>Simulador</th><th>Stop / Contr.</th><th>Sugestão</th><th></th></tr>';
     JR.players.forEach(function(p){
       var sug=jrEloSugerido(p), mud=sug!==p.elo&&p.diag_feito;
-      h+='<tr style="border-top:1px solid var(--b1)"><td style="padding:.4rem;font-weight:700">'+esc(p.nome||'—')+'</td><td><span style="display:inline-flex;align-items:center;gap:.4rem">'+jrEmblem(p.elo,34)+jrElo(p.elo).n+(jrDivisao(p)?' '+jrDivisao(p):'')+'</span></td><td style="text-align:right">'+p.xp+'</td><td style="text-align:center">'+(p.diag_feito?p.modulo_atual:'—')+'</td><td>'+(p.simulador_aprovado?'✅':'—')+'</td><td>'+(mud?'<b style="color:'+(jrEloIdx(sug)>jrEloIdx(p.elo)?'var(--gain)':'var(--stop)')+'">'+(jrEloIdx(sug)>jrEloIdx(p.elo)?'⬆ ':'⬇ ')+jrElo(sug).n+'</b>':'—')+'</td><td style="text-align:right;white-space:nowrap">';
+      h+='<tr style="border-top:1px solid var(--b1)"><td style="padding:.4rem;font-weight:700">'+esc(p.nome||'—')+'</td><td><span style="display:inline-flex;align-items:center;gap:.4rem">'+jrEmblem(p.elo,34)+jrElo(p.elo).n+(jrDivisao(p)?' '+jrDivisao(p):'')+'</span></td><td style="text-align:right">'+p.xp+'</td><td style="text-align:center">'+(p.diag_feito?p.modulo_atual:'—')+'</td><td>'+(p.simulador_aprovado?'✅':'—')+'</td><td style="white-space:nowrap">'+(function(){var l=JR.limMap[p.user_id];return l&&(l.stop_diario_rs||l.max_contratos)?(l.stop_diario_rs?'R$ '+Number(l.stop_diario_rs).toLocaleString('pt-BR'):'—')+' / '+(l.max_contratos||'—'):'<span style="color:var(--tx3)">não definido</span>';})()+'</td><td>'+(mud?'<b style="color:'+(jrEloIdx(sug)>jrEloIdx(p.elo)?'var(--gain)':'var(--stop)')+'">'+(jrEloIdx(sug)>jrEloIdx(p.elo)?'⬆ ':'⬇ ')+jrElo(sug).n+'</b>':'—')+'</td><td style="text-align:right;white-space:nowrap">';
       if(jrIsAprov()){
-        h+='<button class="btn btn-g btn-sm" onclick="jrXpModal(&quot;'+p.user_id+'&quot;)">± XP</button> <button class="btn btn-g btn-sm" onclick="jrEloModal(&quot;'+p.user_id+'&quot;)">⚙ Elo</button> ';
+        h+='<button class="btn btn-g btn-sm" onclick="jrXpModal(&quot;'+p.user_id+'&quot;)">± XP</button> <button class="btn btn-g btn-sm" onclick="jrEloModal(&quot;'+p.user_id+'&quot;)">⚙ Elo</button> <button class="btn btn-g btn-sm" onclick="jrLimModal(&quot;'+p.user_id+'&quot;)">📏 Limites</button> ';
         var m=JR.modulos.filter(function(x){return x.id===p.modulo_atual;})[0];
         if(m&&m.tipo==='manual'&&p.xp>=m.xp_necessario&&p.diag_feito) h+='<button class="btn btn-t btn-sm" onclick="jrAprovarManual(&quot;'+p.user_id+'&quot;)">✅ Aprovar mód. '+m.id+'</button> ';
         if(mud) h+='<button class="btn btn-t btn-sm" onclick="jrAplicarSugestao(&quot;'+p.user_id+'&quot;)">Aplicar</button> ';
@@ -8551,6 +8572,32 @@ function jrRenderJogadores(){
     });
     h+='</table></div></div>';
     setHtml('jr-body',h);
+  });
+}
+
+function jrCardOperacoes(){
+  var l=JR.lim||{}, h='<div class="sec" style="margin-top:1.25rem"><div class="sec-title">📈 Operações que valem XP</div>';
+  h+='<div style="font-family:var(--mono);font-size:.72rem;color:var(--tx2);line-height:1.8;margin-bottom:.6rem">Só contam as operações <b>importadas pelo CSV do Profit</b>, de pregões já encerrados'+(JR.corte?' a partir de '+JR.corte.split('-').reverse().join('/'):'')+'. Seu XP vem de respeitar o <b>stop diário</b> e o <b>limite de contratos</b>; o resultado só pontua quando os dois foram respeitados.</div>';
+  h+='<div style="display:flex;gap:1.5rem;flex-wrap:wrap;font-family:var(--mono);font-size:.76rem;margin-bottom:.6rem"><span>Stop diário: <b>'+(l.stop_diario_rs?'R$ '+Number(l.stop_diario_rs).toLocaleString('pt-BR',{minimumFractionDigits:2}):'não definido')+'</b></span><span>Contratos máx.: <b>'+(l.max_contratos||'não definido')+'</b></span></div>';
+  if(!JR.dias||!JR.dias.length) h+='<div style="font-family:var(--mono);font-size:.7rem;color:var(--tx3)">Nenhum pregão avaliado ainda. Importe o CSV do dia; ele é avaliado quando o dia fecha.</div>';
+  else {
+    h+='<table style="width:100%;border-collapse:collapse;font-family:var(--mono);font-size:.7rem"><tr style="color:var(--tx3);text-align:left"><th style="padding:.25rem">Dia</th><th style="text-align:right">Resultado</th><th style="text-align:center">Contr.</th><th style="text-align:right">XP</th><th>Detalhe</th></tr>';
+    JR.dias.forEach(function(d){
+      h+='<tr style="border-top:1px solid var(--b1)"><td style="padding:.3rem .25rem">'+d.data.split('-').reverse().slice(0,2).join('/')+'</td><td style="text-align:right;color:'+(d.resultado>=0?'var(--gain)':'var(--stop)')+'">'+Number(d.resultado).toLocaleString('pt-BR',{minimumFractionDigits:2})+'</td><td style="text-align:center">'+(d.max_qtd||'—')+'</td><td style="text-align:right;font-weight:700;color:'+(d.xp>=0?'var(--gain)':'var(--stop)')+'">'+(d.xp>0?'+':'')+d.xp+'</td><td style="color:var(--tx3)">'+esc(d.detalhe||'')+'</td></tr>';
+    });
+    h+='</table>';
+  }
+  return h+'</div>';
+}
+function jrLimModal(id){
+  var p=jrPlayer(id);if(!p)return; var l=(JR.limMap&&JR.limMap[id])||{};
+  jrModal('📏 Limites — '+(p.nome||''),'<div style="display:flex;flex-direction:column;gap:.7rem"><div class="frow"><div class="fg"><label>Stop diário (R$)</label><input type="number" id="jrl-stop" min="0" step="10" value="'+(l.stop_diario_rs||'')+'" placeholder="ex.: 300"></div><div class="fg"><label>Contratos máximos</label><input type="number" id="jrl-qtd" min="1" step="1" value="'+(l.max_contratos||'')+'" placeholder="ex.: 3"></div></div><div style="font-family:var(--mono);font-size:.68rem;color:var(--tx3);line-height:1.7">O XP de resultado é medido em múltiplos do stop diário. Sem stop definido, o operador só recebe o XP de importação. Vale apenas para pregões ainda não avaliados; dias já fechados não são recalculados.</div></div>','<button class="btn btn-g" onclick="jrCloseModal()">Cancelar</button><button class="btn btn-t" onclick="jrLimSave(&quot;'+id+'&quot;)">Salvar</button>');
+}
+function jrLimSave(id){
+  var st=parseFloat($id('jrl-stop').value), q=parseInt($id('jrl-qtd').value,10);
+  supabase.from('jornada_limites').upsert({user_id:id,stop_diario_rs:isNaN(st)||st<=0?null:st,max_contratos:isNaN(q)||q<=0?null:q,atualizado_em:new Date().toISOString()},{onConflict:'user_id'}).then(function(res){
+    if(res.error){toast('Erro: '+res.error.message,'s');return;}
+    jrCloseModal();toast('Limites salvos','g');jrRenderJogadores();
   });
 }
 function jrPlayer(id){return JR.players.filter(function(p){return p.user_id===id;})[0];}
