@@ -850,6 +850,7 @@ td{font-family:var(--mono);font-size:.78rem;padding:.65rem 1rem;vertical-align:m
       <button class="ptab"    data-et="check" onclick="setEstFilter('check')">✅ Checklist</button>
     </div>
   </div>
+  <div id="est-topicos" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.6rem;margin-bottom:1rem"></div>
   <div class="ptabs" id="est-elotabs" style="margin:0 0 1rem;flex-wrap:wrap"></div>
   <div id="est-summary"></div>
   <div id="est-pending"></div>
@@ -1582,7 +1583,7 @@ td{font-family:var(--mono);font-size:.78rem;padding:.65rem 1rem;vertical-align:m
     <div class="mdl-title" id="est-modal-title">Adicionar Material</div>
     <div style="display:flex;flex-direction:column;gap:.85rem">
       <div class="fg"><label>Nome do conteúdo</label><input type="text" id="est-titulo" placeholder="ex: Introdução ao Price Action" maxlength="80"></div>
-      <div class="frow"><div class="fg"><label>Elo do material</label><select id="est-elo"></select></div><div class="fg"><label>Tópico</label><input type="text" id="est-categoria" list="est-topics" placeholder="ex: Price Action, Gestão de risco" maxlength="40"><datalist id="est-topics"></datalist></div></div>
+      <div class="frow"><div class="fg"><label>Elo do material</label><select id="est-elo"></select></div><div class="fg"><label>Tópico</label><select id="est-categoria"></select></div></div>
       <div class="fg"><label>Descrição (opcional)</label><input type="text" id="est-desc" maxlength="200"></div>
       <div id="est-source-wrap" style="display:flex;flex-direction:column;gap:.65rem">
         <div class="ptabs" id="est-src-tabs" style="margin:0">
@@ -8797,6 +8798,21 @@ function jrStaffDel(u){ if(!confirm('Remover esta pessoa da equipe da Jornada?')
 // ══════════════════════════════════════════════════════════════════════
 var estudosCache=[], estEditId=null, estSrc='file', estFilter='all', estElo='all', estMyElo=null, estVerTudo=false;
 var ESTUDOS_MAX_MB=50;
+// Tópicos fixos da biblioteca (o texto é o que fica gravado em estudos.categoria)
+var EST_TOPICOS=[
+  {k:'Análise Técnica',ic:'📈'},
+  {k:'Psicologia Trader',ic:'🧠'},
+  {k:'Plataforma Operações',ic:'🖥'},
+  {k:'Macroeconomia',ic:'🌎'},
+  {k:'Fluxo',ic:'🌊'}
+];
+var estTopico='all';
+function estTopicoDe(e){
+  var c=(e.categoria||'').trim().toLowerCase();
+  for(var i=0;i<EST_TOPICOS.length;i++){ if(EST_TOPICOS[i].k.toLowerCase()===c) return EST_TOPICOS[i].k; }
+  return '';
+}
+function setEstTopico(k){ estTopico=(estTopico===k?'all':k); renderEstudosGrid(); }
 var EST_ICONS={pdf:'📕',video:'🎬',doc:'📄',imagem:'🖼',link:'🔗',outro:'📎'};
 var EST_LABELS={pdf:'PDF',video:'Vídeo',doc:'Documento',imagem:'Imagem',link:'Link',outro:'Arquivo'};
 
@@ -8853,10 +8869,11 @@ function estFillEloSelect(sel,val){
   sel.innerHTML=o; sel.value=val||'';
   if(sel.value!==(val||'')) sel.value='';
 }
-function estFillTopics(){
-  var seen={}, o='';
-  estudosCache.forEach(function(e){var c=(e.categoria||'').trim(); if(c&&!seen[c.toLowerCase()]){seen[c.toLowerCase()]=1;o+='<option value="'+esc(c)+'">';}});
-  var dl=$id('est-topics'); if(dl) dl.innerHTML=o;
+function estFillTopics(val){
+  var sel=$id('est-categoria'); if(!sel) return;
+  var o='<option value="">— escolha o tópico —</option>';
+  EST_TOPICOS.forEach(function(t){o+='<option value="'+esc(t.k)+'">'+t.ic+' '+esc(t.k)+'</option>';});
+  sel.innerHTML=o; sel.value=estTopicoDe({categoria:val||''})||'';
 }
 
 function renderEstudosGrid(){
@@ -8870,7 +8887,26 @@ function renderEstudosGrid(){
     for(var ti=1;ti<=estRankMax();ti++){ var ek=JR_ELOS[ti].k; th+='<button class="ptab'+(estElo===ek?' on':'')+'" onclick="setEstElo(&quot;'+ek+'&quot;)" style="display:inline-flex;align-items:center;gap:.3rem">'+jrEmblem(ek,18)+JR_ELOS[ti].n+'</button>'; }
     tabs.innerHTML=th;
   }
+  // tiles de tópico (contagem considera o elo escolhido e a busca por tipo, não o tópico)
+  var tb=$id('est-topicos');
+  if(tb){
+    var base=estudosCache.filter(function(e){ return estElo==='all'||(estElo==='geral'?!e.elo:e.elo===estElo); });
+    var cont={}, outros=0;
+    base.forEach(function(e){var t=estTopicoDe(e); if(t) cont[t]=(cont[t]||0)+1; else outros++;});
+    var tl='';
+    EST_TOPICOS.forEach(function(t){
+      var on=estTopico===t.k;
+      tl+='<button onclick="setEstTopico(&quot;'+t.k+'&quot;)" style="text-align:left;cursor:pointer;font-family:var(--mono);padding:.7rem .8rem;border-radius:var(--r);border:1px solid '+(on?'var(--acc)':'var(--b2)')+';background:'+(on?'var(--s3)':'var(--s2)')+';color:var(--tx1)"><div style="font-size:1.3rem">'+t.ic+'</div><div style="font-weight:700;font-size:.78rem;margin-top:.2rem">'+esc(t.k)+'</div><div style="font-size:.64rem;color:var(--tx3)">'+(cont[t.k]||0)+' '+((cont[t.k]||0)===1?'material':'materiais')+'</div></button>';
+    });
+    if(outros){
+      var on2=estTopico==='__outros';
+      tl+='<button onclick="setEstTopico(&quot;__outros&quot;)" style="text-align:left;cursor:pointer;font-family:var(--mono);padding:.7rem .8rem;border-radius:var(--r);border:1px dashed '+(on2?'var(--acc)':'var(--b2)')+';background:'+(on2?'var(--s3)':'var(--s2)')+';color:var(--tx2)"><div style="font-size:1.3rem">🗂</div><div style="font-weight:700;font-size:.78rem;margin-top:.2rem">Sem tópico</div><div style="font-size:.64rem;color:var(--tx3)">'+outros+' a classificar</div></button>';
+    }
+    tb.innerHTML=tl;
+  }
   var list=estudosCache.filter(function(e){
+    if(estTopico==='__outros'){ if(estTopicoDe(e))return false; }
+    else if(estTopico!=='all'&&estTopicoDe(e)!==estTopico)return false;
     if(estElo==='geral'){ if(e.elo)return false; }
     else if(estElo!=='all'&&e.elo!==estElo)return false;
     if(estFilter==='check'){ if(!e.checklist)return false; }
@@ -8912,10 +8948,11 @@ function renderEstudosGrid(){
   ordem.forEach(function(k){
     var itens=grupos[k]; if(!itens||!itens.length) return;
     var el=k==='geral'?null:jrElo(k);
-    out+='<div style="display:flex;align-items:center;gap:.6rem;margin:1.2rem 0 .5rem;padding-bottom:.4rem;border-bottom:1px solid var(--b2)">'+(el?jrEmblem(k,34):'<span style="font-size:1.3rem">📚</span>')+'<div style="font-weight:800;font-size:1.05rem;color:'+(el?el.c1:'var(--tx1)')+'">'+(el?el.n:'Geral')+'</div><div style="font-family:var(--mono);font-size:.66rem;color:var(--tx3)">'+itens.length+' material'+(itens.length>1?'is':'')+'</div></div>';
-    var tops={}; itens.forEach(function(e){var t=(e.categoria||'').trim()||'Sem tópico';(tops[t]=tops[t]||[]).push(e);});
-    Object.keys(tops).sort(function(a,b){if(a==='Sem tópico')return 1;if(b==='Sem tópico')return -1;return a.localeCompare(b,'pt-BR');}).forEach(function(t){
-      out+='<div style="font-family:var(--mono);font-size:.7rem;font-weight:700;color:var(--tx2);margin:.8rem 0 .5rem">▸ '+esc(t)+'</div><div class="trader-grid">';
+    out+='<div style="display:flex;align-items:center;gap:.6rem;margin:1.2rem 0 .5rem;padding-bottom:.4rem;border-bottom:1px solid var(--b2)">'+(el?jrEmblem(k,34):'<span style="font-size:1.3rem">📚</span>')+'<div style="font-weight:800;font-size:1.05rem;color:'+(el?el.c1:'var(--tx1)')+'">'+(el?el.n:'Geral')+'</div><div style="font-family:var(--mono);font-size:.66rem;color:var(--tx3)">'+itens.length+' '+(itens.length===1?'material':'materiais')+'</div></div>';
+    var tops={}; itens.forEach(function(e){var t=estTopicoDe(e)||'Sem tópico';(tops[t]=tops[t]||[]).push(e);});
+    var ordemT=EST_TOPICOS.map(function(x){return x.k;}).concat(['Sem tópico']);
+    Object.keys(tops).sort(function(a,b){return ordemT.indexOf(a)-ordemT.indexOf(b);}).forEach(function(t){
+      out+=(estTopico==='all'?'<div style="font-family:var(--mono);font-size:.7rem;font-weight:700;color:var(--tx2);margin:.8rem 0 .5rem">▸ '+esc(t)+'</div>':'')+'<div class="trader-grid" style="margin-top:.6rem">';
       tops[t].forEach(function(e){out+=estCard(e,n++);});
       out+='</div>';
     });
@@ -8949,7 +8986,7 @@ function openAddEstudo(){
   setText('est-modal-title','Adicionar Material');
   $id('est-titulo').value='';$id('est-categoria').value='';$id('est-desc').value='';
   $id('est-file').value='';$id('est-link').value='';
-  estFillTopics(); estFillEloSelect($id('est-elo'), (estElo!=='all'&&estElo!=='geral')?estElo:(estVerTudo?'':(estMyElo&&estMyElo!=='sem_elo'?estMyElo:'')));
+  estFillTopics(estTopico!=='all'&&estTopico!=='__outros'?estTopico:''); estFillEloSelect($id('est-elo'), (estElo!=='all'&&estElo!=='geral')?estElo:(estVerTudo?'':(estMyElo&&estMyElo!=='sem_elo'?estMyElo:'')));
   $id('est-source-wrap').style.display='flex';
   setEstSrc('file');
   $id('est-modal').classList.add('show');
@@ -8961,7 +8998,7 @@ function openEditEstudo(id){
   estEditId=id;
   setText('est-modal-title','Editar Material');
   $id('est-titulo').value=e.titulo||'';$id('est-categoria').value=e.categoria||'';$id('est-desc').value=e.descricao||'';
-  estFillTopics(); estFillEloSelect($id('est-elo'), e.elo||'');
+  estFillTopics(e.categoria); estFillEloSelect($id('est-elo'), e.elo||'');
   $id('est-source-wrap').style.display='none';
   $id('est-modal').classList.add('show');
 }
@@ -8974,6 +9011,7 @@ async function saveEstudo(){
   var titulo=$id('est-titulo').value.trim();
   if(!titulo){toast('Informe o nome do conteúdo','s');return;}
   if(!supabase||!currentUser){toast('Sem conexão com o banco','s');return;}
+  if(!$id('est-categoria').value){toast('Escolha o tópico do material','s');return;}
   var meta={titulo:titulo,categoria:$id('est-categoria').value.trim(),descricao:$id('est-desc').value.trim(),elo:$id('est-elo').value||null};
   var btn=$id('est-save-btn');
   function busy(on){if(btn){btn.disabled=on;btn.textContent=on?'Salvando...':'Salvar';}}
