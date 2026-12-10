@@ -8224,7 +8224,7 @@ function m2ImpConfirm(){
 // XP premia PROCESSO (estudo, disciplina, missões), nunca o resultado em R$.
 // Provas são corrigidas no servidor (RPC); o operador nunca recebe o gabarito.
 // ══════════════════════════════════════════════════════════════════════
-var JR_XP_ESTUDO=50;
+var JR_XP_ESTUDO=70;
 var JR_ELOS=[
   {k:'sem_elo',n:'Sem Elo',xp:0,c1:'#9ca3af',c2:'#4b5563'},
   {k:'ferro',n:'Ferro',xp:0,c1:'#b6bcc6',c2:'#5b6270'},
@@ -8244,21 +8244,28 @@ function jrIsAprov(){return getRole()==='gestor'||!!(JR.staff&&JR.staff.aprovado
 function jrIsCurador(){return getRole()==='gestor'||!!(JR.staff&&JR.staff.curador);}
 function jrIsPlayer(){var r=getRole();return r==='trader'||r==='metodo2'||r==='apuracao';}
 
-// Elo sugerido pelo XP (trava em Ouro até o simulador ser aprovado). Quem aprova é o mentor.
+// Elo sugerido pelo XP (trava em Bronze até o simulador ser aprovado: Prata em diante é conta real). Quem aprova é o mentor.
 function jrEloSugerido(j){
   if(!j||!j.diag_feito) return j?j.elo:'sem_elo';
   var idx=1;
   for(var i=1;i<JR_ELOS.length;i++){ if(j.xp>=JR_ELOS[i].xp) idx=i; }
-  if(!j.simulador_aprovado) idx=Math.min(idx,jrEloIdx('ouro'));
+  if(!j.simulador_aprovado) idx=Math.min(idx,jrEloIdx('bronze'));
   return JR_ELOS[idx].k;
 }
-function jrDivisao(j){
-  var i=jrEloIdx(j.elo); if(i<1) return '';
-  var a=JR_ELOS[i].xp, b=i<JR_ELOS.length-1?JR_ELOS[i+1].xp:null;
-  if(b===null) return '';
-  var pct=Math.max(0,Math.min(0.999,(j.xp-a)/(b-a)));
-  return pct<1/3?'III':pct<2/3?'II':'I';
+var JR_DIVS=['IV','III','II','I'];
+function jrContaReal(elo){return jrEloIdx(elo)>=jrEloIdx('prata');}
+// faixa de XP do elo (Institucional não tem elo seguinte: faixa de 8.000 XP)
+function jrFaixa(elo){
+  var i=jrEloIdx(elo), a=JR_ELOS[i].xp, b=i<JR_ELOS.length-1?JR_ELOS[i+1].xp:a+8000;
+  return {a:a,b:b};
 }
+function jrDivInfo(j){
+  var i=jrEloIdx(j.elo); if(i<1) return null;
+  var f=jrFaixa(j.elo), passo=(f.b-f.a)/4;
+  var q=Math.max(0,Math.min(3,Math.floor((j.xp-f.a)/passo)));
+  return {div:JR_DIVS[q],q:q,piso:f.a+q*passo,teto:f.a+(q+1)*passo,faixa:f,ultimoElo:i===JR_ELOS.length-1};
+}
+function jrDivisao(j){var d=jrDivInfo(j);return d?d.div:'';}
 
 // ── Emblemas (SVG) ──────────────────────────────────────────────────────
 // Emblemas de elo — brasões em camadas (metal, bisel, brilho especular, asas, gemas)
@@ -8462,18 +8469,24 @@ function jrRenderJogo(){
   h+='<div>'+jrEmblem(j.elo,170)+'</div><div style="flex:1;min-width:240px">';
   h+='<div style="font-family:var(--mono);font-size:.62rem;letter-spacing:.14em;color:var(--tx3);text-transform:uppercase">Seu elo</div>';
   h+='<div style="font-size:1.7rem;font-weight:800;color:'+e.c1+'">'+e.n+(jrDivisao(j)?' '+jrDivisao(j):'')+'</div>';
-  h+='<div style="font-family:var(--mono);font-size:.8rem;margin:.2rem 0 .6rem"><b>'+j.xp+' XP</b>'+(nxt&&j.diag_feito?' · próximo elo: '+nxt.n+' em '+nxt.xp+' XP':'')+'</div>';
-  if(nxt&&j.diag_feito){
-    var base=i===0?0:e.xp, pct=Math.max(0,Math.min(100,(j.xp-base)/(nxt.xp-base)*100));
+  var di=j.diag_feito?jrDivInfo(j):null, proxTxt='';
+  if(di){
+    var proxNome=di.q<3?(e.n+' '+JR_DIVS[di.q+1]):(di.ultimoElo?'':JR_ELOS[i+1].n+' IV');
+    if(proxNome&&j.xp<di.teto) proxTxt=' · faltam <b>'+Math.ceil(di.teto-j.xp)+' XP</b> para '+proxNome;
+  }
+  h+='<div style="font-family:var(--mono);font-size:.8rem;margin:.2rem 0 .3rem"><b>'+j.xp+' XP</b>'+proxTxt+'</div>';
+  h+='<div style="font-family:var(--mono);font-size:.68rem;margin-bottom:.6rem;color:'+(jrContaReal(j.elo)?'var(--gain)':'var(--teal)')+'">'+(jrContaReal(j.elo)?'● Conta real liberada':'● Conta simulada (conta real a partir da Prata)')+'</div>';
+  if(di){
+    var span=di.teto-di.piso, pct=Math.max(0,Math.min(100,(j.xp-di.piso)/span*100));
     h+='<div class="meta-bar-bg" style="height:12px"><div class="meta-bar-fill g" style="width:'+pct+'%"></div></div>';
   }
-  if(j.diag_feito&&!j.simulador_aprovado&&i>=jrEloIdx('ouro')) h+='<div style="font-family:var(--mono);font-size:.68rem;color:var(--warn);margin-top:.5rem">🔒 O Ouro é o limite do simulador. Para a Platina é preciso ser aprovado no simulador pelo mentor.</div>';
+  if(j.diag_feito&&!j.simulador_aprovado&&j.xp>=JR_ELOS[jrEloIdx('prata')].xp) h+='<div style="font-family:var(--mono);font-size:.68rem;color:var(--warn);margin-top:.5rem">🔒 O Bronze é o limite da conta simulada. Para subir à Prata e liberar a conta real, é preciso ser aprovado no simulador pelo mentor. Seu XP continua acumulando.</div>';
   if(sug!==j.elo&&jrEloIdx(sug)>jrEloIdx(j.elo)) h+='<div style="font-family:var(--mono);font-size:.68rem;color:var(--teal);margin-top:.5rem">⬆ Promoção sugerida: <b>'+jrElo(sug).n+'</b> — aguardando aprovação do mentor.</div>';
   h+='</div></div>';
 
   h+=jrCardOperacoes();
   if(!j.diag_feito){
-    h+='<div class="sec" style="margin-top:1.25rem;padding:1.25rem;border:1px solid var(--acc)"><div class="sec-title">📝 Prova inicial</div><div style="font-family:var(--mono);font-size:.76rem;color:var(--tx2);line-height:1.8;margin-bottom:.8rem">Antes de começar, uma prova de nivelamento define o seu ponto de partida (de Ferro até Ouro). Responda sem consulta e com tranquilidade — a prova só pode ser feita uma vez e quem ainda não conhece o mercado começa no Ferro, sem penalidade.</div><button class="btn btn-p" onclick="jrStartExam(0)">Iniciar prova inicial</button></div>';
+    h+='<div class="sec" style="margin-top:1.25rem;padding:1.25rem;border:1px solid var(--acc)"><div class="sec-title">📝 Prova inicial</div><div style="font-family:var(--mono);font-size:.76rem;color:var(--tx2);line-height:1.8;margin-bottom:.8rem">Antes de começar, uma prova de nivelamento define o seu ponto de partida. O desempenho vai de Ferro a Ouro, mas Prata em diante (conta real) só depois de aprovado no simulador. Responda sem consulta e com tranquilidade — a prova só pode ser feita uma vez e quem ainda não conhece o mercado começa no Ferro, sem penalidade.</div><button class="btn btn-p" onclick="jrStartExam(0)">Iniciar prova inicial</button></div>';
   } else {
     h+='<div class="sec" style="margin-top:1.25rem"><div class="sec-title">Trilha de módulos</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:.8rem">';
     JR.modulos.filter(function(m){return m.ativo;}).forEach(function(m){
@@ -8504,7 +8517,7 @@ function jrRenderJogo(){
   else { h+='<table style="width:100%;border-collapse:collapse;font-family:var(--mono);font-size:.72rem">'; JR.eventos.forEach(function(x){h+='<tr style="border-top:1px solid var(--b1)"><td style="padding:.3rem .35rem">'+new Date(x.criado_em).toLocaleDateString('pt-BR')+'</td><td>'+esc(x.descricao||x.tipo)+'</td><td style="text-align:right;font-weight:700;color:'+(x.delta>=0?'var(--gain)':'var(--stop)')+'">'+(x.delta>=0?'+':'')+x.delta+' XP</td></tr>';}); h+='</table>'; }
   h+='</div>';
   // régua de elos
-  h+='<div class="sec" style="margin-top:1.25rem"><div class="sec-title">Elos</div><div style="display:flex;gap:.6rem;flex-wrap:wrap;justify-content:center">';
+  h+='<div class="sec" style="margin-top:1.25rem"><div class="sec-title">Elos</div><div style="font-family:var(--mono);font-size:.66rem;color:var(--tx3);text-align:center;margin-bottom:.6rem">Cada elo tem 4 divisões (IV → I) · Ferro e Bronze: conta simulada · Prata em diante: conta real</div><div style="display:flex;gap:.6rem;flex-wrap:wrap;justify-content:center">';
   JR_ELOS.slice(1).forEach(function(x){h+='<div style="text-align:center;font-family:var(--mono);font-size:.62rem;opacity:'+(jrEloIdx(x.k)<=jrEloIdx(j.elo)?1:.4)+'">'+jrEmblem(x.k,92)+'<div>'+x.n+'</div><div style="color:var(--tx3)">'+x.xp+' XP</div></div>';});
   h+='</div></div>';
   host.innerHTML=h;
@@ -8544,7 +8557,7 @@ function jrSubmitExam(){
     if(res.error){toast(res.error.message,'s');if(b){b.disabled=false;b.textContent='Enviar respostas';}return;}
     var r=res.data, h='<div style="text-align:center;padding:.5rem">';
     if(ex.modulo===0){
-      h+=jrEmblem(r.elo,220)+'<div style="font-size:1.4rem;font-weight:800;margin:.5rem 0">Você começa no '+jrElo(r.elo).n+'</div><div style="font-family:var(--mono);font-size:.78rem;color:var(--tx2)">'+r.acertos+' de '+r.total+' questões ('+r.nota+'%) · Módulo inicial: '+r.modulo_atual+'</div><div style="font-size:.74rem;color:var(--tx3);margin-top:.6rem">Seu elo é a sua largada, não um rótulo. O XP vem do processo.</div>';
+      h+=jrEmblem(r.elo,220)+'<div style="font-size:1.4rem;font-weight:800;margin:.5rem 0">Você começa no '+jrElo(r.elo).n+'</div><div style="font-family:var(--mono);font-size:.78rem;color:var(--tx2)">'+r.acertos+' de '+r.total+' questões ('+r.nota+'%) · Módulo inicial: '+r.modulo_atual+'</div>'+(r.elo_potencial&&r.elo_potencial!==r.elo?'<div style="font-size:.78rem;color:var(--warn);margin-top:.6rem;line-height:1.6">Seu desempenho equivale ao <b>'+jrElo(r.elo_potencial).n+'</b>, mas a conta real (Prata em diante) só é liberada após a aprovação no simulador. Seu XP já está guardado.</div>':'')+'<div style="font-size:.74rem;color:var(--tx3);margin-top:.6rem">Seu elo é a sua largada, não um rótulo. O XP vem do processo.</div>';
     } else {
       h+='<div style="font-size:2.4rem">'+(r.aprovado?'🏆':'📘')+'</div><div style="font-size:1.3rem;font-weight:800;color:'+(r.aprovado?'var(--gain)':'var(--stop)')+'">'+(r.aprovado?'Módulo concluído!':'Ainda não foi desta vez')+'</div><div style="font-family:var(--mono);font-size:.8rem;margin-top:.4rem">'+r.acertos+' de '+r.total+' · nota '+r.nota+'% (mínimo '+r.nota_min+'%)'+(r.aprovado?' · +'+r.bonus+' XP':'')+'</div>'+(r.aprovado?'':'<div style="font-size:.74rem;color:var(--tx3);margin-top:.6rem">Revise o material do módulo. Nova tentativa liberada em 24h.</div>');
     }
@@ -8561,7 +8574,7 @@ function jrRenderJogadores(){
     var h='<div class="sec"><div class="sec-title">Jogadores ('+JR.players.length+')</div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-family:var(--mono);font-size:.74rem"><tr style="color:var(--tx2);text-align:left"><th style="padding:.4rem">Operador</th><th>Elo</th><th style="text-align:right">XP</th><th style="text-align:center">Módulo</th><th>Simulador</th><th>Stop / Contr.</th><th>Sugestão</th><th></th></tr>';
     JR.players.forEach(function(p){
       var sug=jrEloSugerido(p), mud=sug!==p.elo&&p.diag_feito;
-      h+='<tr style="border-top:1px solid var(--b1)"><td style="padding:.4rem;font-weight:700">'+esc(p.nome||'—')+'</td><td><span style="display:inline-flex;align-items:center;gap:.4rem">'+jrEmblem(p.elo,34)+jrElo(p.elo).n+(jrDivisao(p)?' '+jrDivisao(p):'')+'</span></td><td style="text-align:right">'+p.xp+'</td><td style="text-align:center">'+(p.diag_feito?p.modulo_atual:'—')+'</td><td>'+(p.simulador_aprovado?'✅':'—')+'</td><td style="white-space:nowrap">'+(function(){var l=JR.limMap[p.user_id];return l&&(l.stop_diario_rs||l.max_contratos)?(l.stop_diario_rs?'R$ '+Number(l.stop_diario_rs).toLocaleString('pt-BR'):'—')+' / '+(l.max_contratos||'—'):'<span style="color:var(--tx3)">não definido</span>';})()+'</td><td>'+(mud?'<b style="color:'+(jrEloIdx(sug)>jrEloIdx(p.elo)?'var(--gain)':'var(--stop)')+'">'+(jrEloIdx(sug)>jrEloIdx(p.elo)?'⬆ ':'⬇ ')+jrElo(sug).n+'</b>':'—')+'</td><td style="text-align:right;white-space:nowrap">';
+      h+='<tr style="border-top:1px solid var(--b1)"><td style="padding:.4rem;font-weight:700">'+esc(p.nome||'—')+'</td><td><span style="display:inline-flex;align-items:center;gap:.4rem">'+jrEmblem(p.elo,34)+jrElo(p.elo).n+(jrDivisao(p)?' '+jrDivisao(p):'')+' <span style="font-size:.6rem;color:'+(jrContaReal(p.elo)?'var(--gain)':'var(--teal)')+'">'+(jrContaReal(p.elo)?'REAL':'SIM')+'</span>'+'</span></td><td style="text-align:right">'+p.xp+'</td><td style="text-align:center">'+(p.diag_feito?p.modulo_atual:'—')+'</td><td>'+(p.simulador_aprovado?'✅':'—')+'</td><td style="white-space:nowrap">'+(function(){var l=JR.limMap[p.user_id];return l&&(l.stop_diario_rs||l.max_contratos)?(l.stop_diario_rs?'R$ '+Number(l.stop_diario_rs).toLocaleString('pt-BR'):'—')+' / '+(l.max_contratos||'—'):'<span style="color:var(--tx3)">não definido</span>';})()+'</td><td>'+(mud?'<b style="color:'+(jrEloIdx(sug)>jrEloIdx(p.elo)?'var(--gain)':'var(--stop)')+'">'+(jrEloIdx(sug)>jrEloIdx(p.elo)?'⬆ ':'⬇ ')+jrElo(sug).n+'</b>':'—')+'</td><td style="text-align:right;white-space:nowrap">';
       if(jrIsAprov()){
         h+='<button class="btn btn-g btn-sm" onclick="jrXpModal(&quot;'+p.user_id+'&quot;)">± XP</button> <button class="btn btn-g btn-sm" onclick="jrEloModal(&quot;'+p.user_id+'&quot;)">⚙ Elo</button> <button class="btn btn-g btn-sm" onclick="jrLimModal(&quot;'+p.user_id+'&quot;)">📏 Limites</button> ';
         var m=JR.modulos.filter(function(x){return x.id===p.modulo_atual;})[0];
@@ -8617,7 +8630,7 @@ function jrEloModal(id){
   var p=jrPlayer(id);if(!p)return;
   var o=JR_ELOS.map(function(e){return '<option value="'+e.k+'"'+(e.k===p.elo?' selected':'')+'>'+e.n+'</option>';}).join('');
   var mo=''; for(var i=1;i<=Math.max(8,JR.modulos.length);i++) mo+='<option value="'+i+'"'+(i===p.modulo_atual?' selected':'')+'>'+i+'</option>';
-  jrModal('⚙ Elo — '+(p.nome||''),'<div style="display:flex;flex-direction:column;gap:.7rem"><div class="frow"><div class="fg"><label>Elo</label><select id="jre-elo">'+o+'</select></div><div class="fg"><label>Módulo atual</label><select id="jre-mod">'+mo+'</select></div></div><label style="display:flex;gap:.5rem;align-items:center;font-family:var(--mono);font-size:.74rem"><input type="checkbox" id="jre-sim"'+(p.simulador_aprovado?' checked':'')+'> Aprovado no simulador (libera Platina em diante)</label><label style="display:flex;gap:.5rem;align-items:center;font-family:var(--mono);font-size:.74rem"><input type="checkbox" id="jre-diag"'+(p.diag_feito?' checked':'')+'> Prova inicial concluída (desmarque para refazer)</label><div class="fg"><label>Justificativa (obrigatória)</label><input type="text" id="jre-d" maxlength="160"></div></div>','<button class="btn btn-g" onclick="jrCloseModal()">Cancelar</button><button class="btn btn-t" onclick="jrEloSave(&quot;'+id+'&quot;)">Salvar</button>');
+  jrModal('⚙ Elo — '+(p.nome||''),'<div style="display:flex;flex-direction:column;gap:.7rem"><div class="frow"><div class="fg"><label>Elo</label><select id="jre-elo">'+o+'</select></div><div class="fg"><label>Módulo atual</label><select id="jre-mod">'+mo+'</select></div></div><label style="display:flex;gap:.5rem;align-items:center;font-family:var(--mono);font-size:.74rem"><input type="checkbox" id="jre-sim"'+(p.simulador_aprovado?' checked':'')+'> Aprovado no simulador (libera Prata em diante e a conta real)</label><label style="display:flex;gap:.5rem;align-items:center;font-family:var(--mono);font-size:.74rem"><input type="checkbox" id="jre-diag"'+(p.diag_feito?' checked':'')+'> Prova inicial concluída (desmarque para refazer)</label><div class="fg"><label>Justificativa (obrigatória)</label><input type="text" id="jre-d" maxlength="160"></div></div>','<button class="btn btn-g" onclick="jrCloseModal()">Cancelar</button><button class="btn btn-t" onclick="jrEloSave(&quot;'+id+'&quot;)">Salvar</button>');
 }
 function jrEloSave(id){
   var p=jrPlayer(id), d=($id('jre-d').value||'').trim(); if(!p)return;
@@ -8642,7 +8655,7 @@ function jrAplicarSugestao(id){
 function jrAprovarManual(id){
   var p=jrPlayer(id);if(!p)return;
   var m=JR.modulos.filter(function(x){return x.id===p.modulo_atual;})[0];if(!m)return;
-  if(!confirm('Aprovar o módulo '+m.id+' ('+m.titulo+') de '+(p.nome||'')+'?'+(m.titulo.toLowerCase().indexOf('simulador')>=0?'\nIsso também marca o simulador como aprovado (libera Platina em diante).':'')))return;
+  if(!confirm('Aprovar o módulo '+m.id+' ('+m.titulo+') de '+(p.nome||'')+'?'+(m.titulo.toLowerCase().indexOf('simulador')>=0?'\nIsso também marca o simulador como aprovado (libera Prata em diante e a conta real).':'')))return;
   var row={modulo_atual:p.modulo_atual+1,atualizado_em:new Date().toISOString()};
   if(m.titulo.toLowerCase().indexOf('simulador')>=0) row.simulador_aprovado=true;
   supabase.from('jornada_jogador').update(row).eq('user_id',id).then(function(res){
