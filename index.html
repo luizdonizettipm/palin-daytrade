@@ -471,6 +471,7 @@ td{font-family:var(--mono);font-size:.78rem;padding:.65rem 1rem;vertical-align:m
   <div class="sb-sec">Análise</div>
   <div class="sb-item"    id="n-analytics" onclick="nav('analytics')"><span class="sb-icon">📈</span>Gráficos</div>
   <div class="sb-item"    id="n-stats"     onclick="nav('stats')"><span class="sb-icon">🎯</span>Estatísticas</div>
+  <div class="sb-item"    id="n-capital"   onclick="nav('capital')"><span class="sb-icon">📈</span>Capital</div>
   <div class="sb-sec">Mesa Proprietária</div>
   <div class="sb-item"    id="n-mesa"      onclick="nav('mesa')"><span class="sb-icon">👥</span>Mesa</div>
   <div class="sb-item"    id="n-metas"     onclick="nav('metas')"><span class="sb-icon">🎯</span>Metas</div>
@@ -547,9 +548,7 @@ td{font-family:var(--mono);font-size:.78rem;padding:.65rem 1rem;vertical-align:m
     <div class="kcard kp"><div class="klbl">Winrate</div><div class="kval" id="k-wr">--</div><div class="ksub" id="k-wr-sub">--</div></div>
     <div class="kcard kg"><div class="klbl">Meta Restante</div><div class="kval" id="k-meta">1500</div><div class="ksub" id="k-meta-sub">pts / 1500</div><div class="kbar"><div class="kbar-fill g" id="pb-meta2" style="width:0%"></div></div></div>
     <div class="kcard ks"><div class="klbl">Stop Restante</div><div class="kval" id="k-sloss">750</div><div class="ksub" id="k-sloss-sub">pts / 750</div><div class="kbar"><div class="kbar-fill s" id="pb-sloss2" style="width:0%"></div></div></div>
-    <div class="kcard kt"><div class="klbl">Líquido do Dia (R$)</div><div class="kval" id="k-liq-dia">R$ 0,00</div><div class="ksub" id="k-liq-sub">após custos e IRRF</div></div>
-    <div class="kcard kw"><div class="klbl">Emolumentos Dia</div><div class="kval" id="k-emol-dia">R$ 0,00</div><div class="ksub" id="k-emol-sub">total do dia</div></div>
-    <div class="kcard kp"><div class="klbl">IRRF Retido Dia</div><div class="kval" id="k-irrf-dia">R$ 0,00</div><div class="ksub">1% sobre gains</div></div>
+    <div class="kcard kt"><div class="klbl">Bruto do Dia (R$)</div><div class="kval" id="k-liq-dia">R$ 0,00</div><div class="ksub" id="k-liq-sub">antes de custos · o líquido real vem da nota de corretagem</div></div>
   </div>
   <div class="sec">
     <div style="display:flex;align-items:center;margin-bottom:.75rem;flex-wrap:wrap;gap:.5rem">
@@ -609,7 +608,7 @@ td{font-family:var(--mono);font-size:.78rem;padding:.65rem 1rem;vertical-align:m
     <div class="sec-head"><div class="sec-title">Operações do Dia</div></div>
     <table><thead><tr>
       <th>#</th><th>Tipo</th><th>Pontos</th>
-      <th>Bruto R$</th><th>Emol.</th><th>IRRF</th><th>Líquido R$</th>
+      <th>Bruto R$</th>
       <th>Horário</th><th>Observação</th><th>Ações</th>
     </tr></thead>
     <tbody id="t-today"></tbody></table>
@@ -936,6 +935,21 @@ td{font-family:var(--mono);font-size:.78rem;padding:.65rem 1rem;vertical-align:m
     <div class="sec-title">💸 Solicitações de saque</div>
     <div id="m2a-saques"></div>
   </div>
+</div>
+
+<!-- EVOLUÇÃO DO CAPITAL -->
+<div class="pg" id="page-capital">
+  <div class="pg-head">
+    <div>
+      <div class="pg-title">📈 Evolução do capital</div>
+      <div class="pg-sub">Capital de fechamento dia a dia, de todo o período — líquido real onde há nota de corretagem</div>
+    </div>
+    <div style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap">
+      <div id="cap-person-wrap" style="display:none;align-items:center;gap:.4rem"><select id="cap-person-sel" onchange="capPersonChange()" style="font-family:var(--mono);font-size:.72rem"></select></div>
+      <div class="ptabs" style="margin:0;gap:3px" id="cap-acct-tabs"><button class="ptab" data-ca="real" onclick="capSetAcct('real')">REAL</button><button class="ptab" data-ca="demo" onclick="capSetAcct('demo')">DEMO</button></div>
+    </div>
+  </div>
+  <div id="cap-body"></div>
 </div>
 
 <!-- NOTAS DE CORRETAGEM (restrito: Gestor) -->
@@ -1297,9 +1311,9 @@ td{font-family:var(--mono);font-size:.78rem;padding:.65rem 1rem;vertical-align:m
         <div class="fg"><label>Meta diária de Gain (pts)</label><input type="number" id="cfg-meta" min="100" step="50"><span style="font-family:var(--mono);font-size:.6rem;color:var(--tx3);margin-top:.2rem">Alerta ao atingir este valor</span></div>
         <div class="fg"><label>Stop diário máximo (pts)</label><input type="number" id="cfg-sloss" min="50" step="50"><span style="font-family:var(--mono);font-size:.6rem;color:var(--tx3);margin-top:.2rem">Alerta ao atingir este valor</span></div>
         <div class="fg"><label>Valor por ponto (R$)</label><input type="number" id="cfg-ptval" step="0.0001" min="0" placeholder="ex: 0.20"><span style="font-family:var(--mono);font-size:.6rem;color:var(--tx3);margin-top:.2rem">R$ por ponto (minicontrato = R$ 0,20)</span></div>
-        <div class="fg"><label>Emolumento por ordem (R$)</label><input type="number" id="cfg-emol-ordem" step="0.0001" min="0" placeholder="ex: 1.27"><span style="font-family:var(--mono);font-size:.6rem;color:var(--tx3);margin-top:.2rem">B3 atual: R$ 1,27 por ordem executada</span></div>
-        <div class="fg"><label>Nº de contratos por operação</label><input type="number" id="cfg-contratos" step="1" min="1" placeholder="ex: 1" oninput="updateEmolPreview()"><span style="font-family:var(--mono);font-size:.6rem;color:var(--tx3);margin-top:.2rem">Emolumento total: <span id="cfg-emol-preview" style="color:var(--teal);font-weight:700">R$ 2,54</span> por operação (1,27 x 2 ordens x contratos)</span></div>
-        <div class="fg"><label>Corretagem por operação (R$)</label><input type="number" id="cfg-corr" step="0.01" min="0" placeholder="ex: 0.00"><span style="font-family:var(--mono);font-size:.6rem;color:var(--tx3);margin-top:.2rem">XP minicontratos = R$ 0,00</span></div>
+        <div class="fg" style="display:none"><label>Emolumento por ordem (R$)</label><input type="number" id="cfg-emol-ordem" step="0.0001" min="0" placeholder="ex: 1.27"><span style="font-family:var(--mono);font-size:.6rem;color:var(--tx3);margin-top:.2rem">B3 atual: R$ 1,27 por ordem executada</span></div>
+        <div class="fg" style="display:none"><label>Nº de contratos por operação</label><input type="number" id="cfg-contratos" step="1" min="1" placeholder="ex: 1" oninput="updateEmolPreview()"><span style="font-family:var(--mono);font-size:.6rem;color:var(--tx3);margin-top:.2rem">Emolumento total: <span id="cfg-emol-preview" style="color:var(--teal);font-weight:700">R$ 2,54</span> por operação (1,27 x 2 ordens x contratos)</span></div>
+        <div class="fg" style="display:none"><label>Corretagem por operação (R$)</label><input type="number" id="cfg-corr" step="0.01" min="0" placeholder="ex: 0.00"><span style="font-family:var(--mono);font-size:.6rem;color:var(--tx3);margin-top:.2rem">XP minicontratos = R$ 0,00</span></div>
       </div>
     </div>
     <div class="sec" style="margin:0"><div class="sec-head"><div class="sec-title">Global (todas as contas)</div></div>
@@ -1857,6 +1871,7 @@ td{font-family:var(--mono);font-size:.78rem;padding:.65rem 1rem;vertical-align:m
   <button class="mnbtn"    id="mn-jornada" onclick="nav('jornada');mnavSel(this)"><span class="mi">🎮</span>Jornada</button>
   <button class="mnbtn"    id="mn-metodo2admin" onclick="nav('metodo2admin');mnavSel(this)"><span class="mi">🧭</span>Método 2</button>
   <button class="mnbtn"    id="mn-notas" onclick="nav('notas');mnavSel(this)"><span class="mi">🧾</span>Notas</button>
+  <button class="mnbtn"    id="mn-capital" onclick="nav('capital');mnavSel(this)"><span class="mi">📈</span>Capital</button>
   <button class="mnbtn"    id="mn-metodo2" onclick="nav('metodo2');mnavSel(this)"><span class="mi">🚀</span>Aprovação</button>
   <button class="mnbtn"    id="mn-metodo2saque" onclick="nav('metodo2saque');mnavSel(this)"><span class="mi">💸</span>Saque</button>
   <button class="mnbtn"    id="mn-config"    onclick="nav('config');mnavSel(this)"><span class="mi">⚙️</span>Cfg</button>
@@ -2055,6 +2070,7 @@ function nav(page){
   else if(page==='metodo2')renderMetodo2();
   else if(page==='metodo2admin')renderMetodo2Admin();
   else if(page==='notas')renderNotas();
+  else if(page==='capital')renderCapital();
   else if(page==='metodo2saque')renderMetodo2Saque();
   else if(page==='jornada')renderJornada();
 }
@@ -2080,7 +2096,6 @@ function renderToday(){
     tb.innerHTML='<tr class="erow"><td colspan="7">Nenhuma operação hoje. Use o formulário acima.</td></tr>';
     // zera os cards de custo do dia e atualiza o saldo (antes ficavam com o valor da renderização anterior)
     var le=$id('k-liq-dia');if(le){le.textContent=fmtR(0);le.className='kval cm';}
-    setText('k-emol-dia',fmtR(0));setText('k-irrf-dia',fmtR(0));
     renderSaldo();
     return;
   }
@@ -2090,25 +2105,19 @@ function renderToday(){
     var tag=ib?'<span class="otag otag-g">MELHOR</span>':iw?'<span class="otag otag-s">MAIOR STOP</span>':'';
     h+='<tr><td class="cd">'+(ops.length-i)+'</td>';
     h+='<td><span class="badge '+(o.tipo==='GAIN'?'bg':'bs')+'">'+o.tipo+'</span>'+tag+'</td>';
-    var oc=calcOpCusto(o);var liqCls=oc.liquido>0?'cg':oc.liquido<0?'cs':'cm';
+    var brutoR=opBrutoR(o);
     h+='<td class="'+(o.tipo==='GAIN'?'cg':'cs')+'">'+fmtN(o.pts)+'</td>';
-    h+='<td class="'+(o.tipo==='GAIN'?'cg':'cs')+'">'+(oc.brutoR>=0?'+':'')+fmtR(oc.brutoR)+'</td>';
-    h+='<td class="cd">-'+fmtR(oc.custoFixed)+'</td>';
-    h+='<td class="cd">'+(oc.irrfRetido>0?'-'+fmtR(oc.irrfRetido):'--')+'</td>';
-    h+='<td class="'+liqCls+'" style="font-weight:700">'+(oc.liquido>=0?'+':'')+fmtR(oc.liquido)+'</td>';
+    h+='<td class="'+(o.tipo==='GAIN'?'cg':'cs')+'">'+(brutoR>=0?'+':'')+fmtR(brutoR)+'</td>';
     h+='<td class="cm">'+o.time+'</td><td class="cd">'+(o.obs||'--')+'</td>';
     h+='<td class="td-act"><button class="btn btn-edt" onclick="openEdit(\''+o.id+'\')">Editar</button><button class="btn btn-del" onclick="delOp(\''+o.id+'\')">X</button></td></tr>';
   });
   tb.innerHTML=h;
   renderSaldo();
-  // Daily cost summary KPIs
+  // Bruto do dia (sem estimativa de custos: o líquido real vem da nota de corretagem)
   (function(){
-    var totalLiq=0,totalEmol=0,totalIrrf=0;
-    ops.forEach(function(o){var oc=calcOpCusto(o);totalLiq+=oc.liquido;totalEmol+=oc.custoFixed;totalIrrf+=oc.irrfRetido;});
+    var totalBruto=0; ops.forEach(function(o){ totalBruto+=opBrutoR(o); });
     var liqEl=$id('k-liq-dia');
-    if(liqEl){liqEl.textContent=(totalLiq>=0?'+':'')+fmtR(totalLiq);liqEl.className='kval '+(totalLiq>0?'ct':totalLiq<0?'cs':'cm');}
-    setText('k-emol-dia',ops.length>0?'-'+fmtR(totalEmol):fmtR(0));
-    setText('k-irrf-dia',totalIrrf>0?'-'+fmtR(totalIrrf):fmtR(0));
+    if(liqEl){liqEl.textContent=(totalBruto>=0?'+':'')+fmtR(totalBruto);liqEl.className='kval '+(totalBruto>0?'ct':totalBruto<0?'cs':'cm');}
   })();
   var al=loadAlerts(),td=today();
   if(c.gains>=CFG.meta&&!al[td+'_meta']){al[td+'_meta']=true;saveAlerts(al);$id('ov-meta').classList.add('show');setText('ov-meta-sub',fmtN(CFG.meta)+' pts atingidos - Clique para fechar');if(CFG.sound==='on')beep(440,200,'sine');}
@@ -3418,6 +3427,29 @@ function getCustos(){
   };
 }
 
+// Resultado bruto de uma operação (R$), sem nenhuma estimativa de custos
+function opBrutoR(op){
+  var absVal=op.val||0;
+  return absVal>0?(op.tipo==='GAIN'?absVal:-absVal):((op.pts||0)*(CFG.ptval!==undefined?CFG.ptval:0.20)*(op.tipo==='GAIN'?1:-1));
+}
+// Resumo do período com custos/IRRF REAIS das notas de corretagem (trader ligado a um usuário). Dia sem nota entra só pelo bruto.
+function calcMensalNota(ops,t){
+  var u=t&&t.linkedUserId, nd=(u&&NOTAS_DIA[u])||{};
+  var r2=function(v){return Math.round(v*100)/100;};
+  var byDay={}; ops.forEach(function(o){ byDay[o.date]=(byDay[o.date]||0)+opBrutoR(o); });
+  var out={totalGainBrutoR:0,totalStopBrutoR:0,brutoBruto:0,totalEmol:0,totalIrrfRetido:0,baseIR:0,irDevido:0,darf:0,liquidoMensal:0,nOps:ops.length,diasComNota:0,diasSemNota:0};
+  ops.forEach(function(o){ var v=opBrutoR(o); if(o.tipo==='GAIN')out.totalGainBrutoR+=v; else out.totalStopBrutoR+=Math.abs(v); });
+  var liq=0;
+  Object.keys(byDay).forEach(function(d){
+    var n=nd[d];
+    if(n){ out.diasComNota++; out.brutoBruto+=n.bruto; out.totalEmol+=n.custos; out.totalIrrfRetido+=n.irrf; liq+=n.liquido; }
+    else { out.diasSemNota++; out.brutoBruto+=byDay[d]; liq+=byDay[d]; }
+  });
+  out.baseIR=r2(liq); out.irDevido=liq>0?r2(liq*0.20):0; out.darf=Math.max(0,r2(out.irDevido-out.totalIrrfRetido)); out.liquidoMensal=r2(liq-out.irDevido);
+  out.brutoBruto=r2(out.brutoBruto); out.totalEmol=r2(out.totalEmol); out.totalIrrfRetido=r2(out.totalIrrfRetido);
+  return out;
+}
+
 // Calculate costs for a single operation
 // Returns {brutoR, custoTotal, irrfRetido, liquido, baseIR}
 function calcOpCusto(op){
@@ -3506,7 +3538,8 @@ function mesaOpsRange(t,per,fId,tId){
   m.sort(function(a,b){return a.ts-b.ts;});
   return m;
 }
-function exportMesaCSV(opts){
+function exportMesaCSV(opts){ notasEnsure(function(){ exportMesaCSVInner(opts); }); }
+function exportMesaCSVInner(opts){
   opts=opts||{};
   var per=opts.period||mesaPeriod, fId=opts.fromId||'mp-from', tId=opts.toId||'mp-to';
   var withDir=opts.includeDir!==false;
@@ -3524,9 +3557,9 @@ function exportMesaCSV(opts){
   var perLbl=({today:'Hoje',week:'Esta semana',month:'Este mês',all:'Tudo'}[per]||per);
   if(per==='custom'){perLbl='Personalizado: '+((($id(fId)||{}).value)||'início')+' a '+((($id(tId)||{}).value)||'hoje');}
   rows.push('Período: '+perLbl+sep+'Inclui Diretor (Altair): '+(withDir?'Sim':'Não'));
-  rows.push('Emolumento/ordem: R$ '+(CFG.emol_ordem||1.27)+sep+'Corretagem: R$ '+(CFG.corretagem||0)+sep+'Valor por ponto: R$ '+(CFG.ptval||0.20));
-  rows.push('Contratos padrão: '+(CFG.contratos||1)+sep+'Emol. total padrão: R$ '+fmtR((CFG.emol_ordem||1.27)*2*(CFG.contratos||1)));
-  rows.push('IRRF: 1% sobre lucro diário líquido'+sep+'IR mensal: 20% sobre lucro mensal - IRRF retidos');
+  rows.push('Valor por ponto: R$ '+(CFG.ptval||0.20));
+  rows.push('Custos e IRRF: valores REAIS das notas de corretagem (XP/SINACOR)'+sep+'Dia sem nota entra só pelo bruto e fica marcado');
+  rows.push('IR mensal: 20% sobre o líquido do mês - IRRF retido das notas (parcial se houver dia sem nota)');
   rows.push('');
 
   traders.forEach(function(t){
@@ -3539,7 +3572,7 @@ function exportMesaCSV(opts){
 
     rows.push('══════════════════════════════════════════════════');
     var tc=getCustosForTrader(t);
-    rows.push('TRADER: '+t.name+' ('+t.tag+')'+sep+'Total: '+ops.length+' ops'+sep+'Contratos: '+tc.contratos+sep+'Emol/op: R$ '+fmtR(tc.emol));
+    rows.push('TRADER: '+t.name+' ('+t.tag+')'+sep+'Total: '+ops.length+' ops'+(t.linkedUserId?'':sep+'SEM USUÁRIO LIGADO — custos reais indisponíveis'));
     rows.push('══════════════════════════════════════════════════');
     rows.push('');
 
@@ -3554,12 +3587,12 @@ function exportMesaCSV(opts){
     // Monthly header
     Object.keys(byMonth).sort().forEach(function(mk){
       var mOps=byMonth[mk];
-      var ms=calcMensalWith(mOps, getCustosForTrader(t));
+      var ms=calcMensalNota(mOps, t);
       var pArr=mk.split('-');
       var mesaNome=pArr[1]+'/'+pArr[0];
 
       rows.push('── MÊS: '+mesaNome+' ──────────────────────────');
-      rows.push('Data'+sep+'Hora'+sep+'Tipo'+sep+'Pts'+sep+'Bruto R$'+sep+'Emol.'+sep+'IRRF Ret.'+sep+'Líq. Operação R$');
+      rows.push('Data'+sep+'Hora'+sep+'Tipo'+sep+'Pts'+sep+'Bruto R$');
 
       // Group by day
       var byDay={};
@@ -3567,40 +3600,29 @@ function exportMesaCSV(opts){
 
       Object.keys(byDay).sort().forEach(function(d){
         var dOps=byDay[d].slice().sort(function(a,b){return a.ts-b.ts;});
-        var dayBruto=0,dayEmol=0,dayIrrf=0,dayLiq=0;
-
+        var dayBruto=0;
         dOps.forEach(function(o){
-          var oc=calcOpCusto(o);
-          dayBruto+=oc.brutoR;dayEmol+=oc.custoFixed;dayIrrf+=oc.irrfRetido;dayLiq+=oc.liquido;
-          rows.push(
-            fmtDate(d)+sep+
-            o.time+sep+
-            o.tipo+sep+
-            o.pts+sep+
-            fmtR(oc.brutoR).replace(/\./g,'').replace(',','.')+sep+
-            ('-'+fmtR(oc.custoFixed).replace(/\./g,'').replace(',','.'))+sep+
-            (oc.irrfRetido>0?'-'+fmtR(oc.irrfRetido).replace(/\./g,'').replace(',','.'):'-')+sep+
-            fmtR(oc.liquido).replace(/\./g,'').replace(',','.')
-          );
+          var bR=opBrutoR(o); dayBruto+=bR;
+          rows.push(fmtDate(d)+sep+o.time+sep+o.tipo+sep+o.pts+sep+fmtR(bR).replace(/\./g,'').replace(',','.'));
         });
-
-        // Day subtotal
         rows.push(
-          'SUBTOTAL '+fmtDate(d)+sep+sep+sep+
-          (dOps.filter(function(o){return o.tipo==='GAIN';}).length+'G/'+dOps.filter(function(o){return o.tipo==='STOP';}).length+'S')+sep+
-          fmtR(dayBruto).replace(/\./g,'').replace(',','.')+sep+
-          ('-'+fmtR(dayEmol).replace(/\./g,'').replace(',','.'))+sep+
-          (dayIrrf>0?'-'+fmtR(dayIrrf).replace(/\./g,'').replace(',','.'):'-')+sep+
-          fmtR(dayLiq).replace(/\./g,'').replace(',','.')
+          'SUBTOTAL '+fmtDate(d)+sep+sep+
+          (dOps.filter(function(o){return o.tipo==='GAIN';}).length+'G/'+dOps.filter(function(o){return o.tipo==='STOP';}).length+'S')+sep+sep+
+          fmtR(dayBruto).replace(/\./g,'').replace(',','.')
         );
+        var nd=t.linkedUserId&&NOTAS_DIA[t.linkedUserId]&&NOTAS_DIA[t.linkedUserId][d];
+        rows.push(nd
+          ? 'NOTA '+nd.nrs.join(',')+sep+'Bruto '+fnum(nd.bruto)+sep+'Custos -'+fnum(nd.custos)+sep+'IRRF -'+fnum(nd.irrf)+sep+'LÍQUIDO '+fnum(nd.liquido)
+          : 'SEM NOTA — líquido real não apurado');
         rows.push('');
       });
 
       // Monthly summary
       rows.push('RESUMO DO MÊS: '+mesaNome);
-      rows.push('Resultado Bruto'+sep+sep+sep+sep+fmtR(ms.brutoBruto).replace(/\./g,'').replace(',','.'));
-      rows.push('Total Emolumentos'+sep+sep+sep+sep+('-'+fmtR(ms.totalEmol).replace(/\./g,'').replace(',','.')));
-      rows.push('IRRF Retido (1% diário)'+sep+sep+sep+sep+('-'+fmtR(ms.totalIrrfRetido).replace(/\./g,'').replace(',','.')));
+      rows.push('Resultado Bruto (nota onde houver)'+sep+sep+sep+sep+fmtR(ms.brutoBruto).replace(/\./g,'').replace(',','.'));
+      rows.push('Total de custos (notas)'+sep+sep+sep+sep+('-'+fmtR(ms.totalEmol).replace(/\./g,'').replace(',','.')));
+      rows.push('IRRF retido (notas)'+sep+sep+sep+sep+('-'+fmtR(ms.totalIrrfRetido).replace(/\./g,'').replace(',','.')));
+      rows.push('Dias com nota / sem nota'+sep+sep+sep+sep+ms.diasComNota+' / '+ms.diasSemNota);
       rows.push('Base IR Mensal (>=0)'+sep+sep+sep+sep+fmtR(Math.max(0,ms.baseIR)).replace(/\./g,'').replace(',','.'));
       rows.push('IR Devido (20%)'+sep+sep+sep+sep+('-'+fmtR(ms.irDevido).replace(/\./g,'').replace(',','.')));
       rows.push('DARF a Pagar'+sep+sep+sep+sep+fmtR(ms.darf).replace(/\./g,'').replace(',','.'));
@@ -3609,9 +3631,9 @@ function exportMesaCSV(opts){
     });
 
     // Trader total
-    var tTotal=calcMensalWith(ops, getCustosForTrader(t));
-    rows.push('TOTAL GERAL — '+t.name);
-    rows.push('Ops'+sep+'Bruto R$'+sep+'Emolumentos'+sep+'IRRF Total'+sep+'IR Devido'+sep+'DARF'+sep+'LÍQUIDO FINAL');
+    var tTotal=calcMensalNota(ops, t);
+    rows.push('TOTAL GERAL — '+t.name+(tTotal.diasSemNota?'  (⚠ '+tTotal.diasSemNota+' dia(s) sem nota)':''));
+    rows.push('Ops'+sep+'Bruto R$'+sep+'Custos (notas)'+sep+'IRRF Total'+sep+'IR Devido'+sep+'DARF'+sep+'LÍQUIDO FINAL');
     rows.push(ops.length+sep+
       fmtR(tTotal.brutoBruto).replace(/\./g,'').replace(',','.')+sep+
       ('-'+fmtR(tTotal.totalEmol).replace(/\./g,'').replace(',','.'))+sep+
@@ -3661,13 +3683,13 @@ function exportMesaCSV(opts){
   rows.push('══════════════════════════════════════════════════');
   rows.push('RESUMO GERAL DA MESA');
   rows.push('══════════════════════════════════════════════════');
-  rows.push('Trader'+sep+'Ops'+sep+'Bruto R$'+sep+'Emolumentos'+sep+'IRRF Ret.'+sep+'IR Devido'+sep+'DARF'+sep+'Líquido Final');
+  rows.push('Trader'+sep+'Ops'+sep+'Bruto R$'+sep+'Custos (notas)'+sep+'IRRF Ret.'+sep+'IR Devido'+sep+'DARF'+sep+'Líquido Final');
   var mesaLiqTotal=0, mesaCount=0, traderLiqTotal=0;
   traders.forEach(function(t){
     var ops=tOpsP(t.id);
     if(!ops.length){rows.push(t.name+sep+'0'+sep+'-'+sep+'-'+sep+'-'+sep+'-'+sep+'-'+sep+'-');return;}
-    var ms=calcMensalWith(ops,getCustosForTrader(t));mesaLiqTotal+=ms.liquidoMensal;traderLiqTotal+=ms.liquidoMensal;mesaCount++;
-    rows.push(t.name+sep+ops.length+sep+
+    var ms=calcMensalNota(ops,t);mesaLiqTotal+=ms.liquidoMensal;traderLiqTotal+=ms.liquidoMensal;mesaCount++;
+    rows.push(t.name+(ms.diasSemNota?' (⚠ '+ms.diasSemNota+' dia(s) sem nota)':'')+sep+ops.length+sep+
       fmtR(ms.brutoBruto).replace(/\./g,'').replace(',','.')+sep+
       ('-'+fmtR(ms.totalEmol).replace(/\./g,'').replace(',','.'))+sep+
       ('-'+fmtR(ms.totalIrrfRetido).replace(/\./g,'').replace(',','.'))+sep+
@@ -3682,7 +3704,7 @@ function exportMesaCSV(opts){
   }
   rows.push('TOTAL CONSOLIDADO DA MESA'+sep+sep+sep+sep+sep+sep+sep+fnum(mesaLiqTotal));
   rows.push('MÉDIA DA MESA'+sep+sep+sep+sep+sep+sep+sep+fnum(mesaCount>0?mesaLiqTotal/mesaCount:0));
-  if(withDir) rows.push('Obs.: o valor do Altair é o líquido do Tryd (sem emolumentos/IR recalculados); os traders usam o cálculo da plataforma.');
+  if(withDir) rows.push('Obs.: o valor do Altair é o líquido do Tryd (sem recálculo); os traders usam custos e IRRF reais das notas de corretagem.');
 
   var blob=new Blob([rows.join('\n')],{type:'text/csv;charset=utf-8'});
   dl(blob,'relatorio_mesa_'+(withDir?'com_altair_':'')+curAccount+'_'+today()+'.csv');
@@ -3696,7 +3718,7 @@ function exportMesaFromTab(){
   loadLinkedTraderOps(loadTraders(),curAccount,function(){exportMesaCSV({period:$id('em-per').value,fromId:'em-from',toId:'em-to',includeDir:$id('em-dir').checked});});
 }
 function renderExportMesaPreview(){
-  loadLinkedTraderOps(loadTraders(),curAccount,renderExportMesaPreviewNow);
+  notasEnsure(function(){ loadLinkedTraderOps(loadTraders(),curAccount,renderExportMesaPreviewNow); });
 }
 function renderExportMesaPreviewNow(){
   var box=$id('em-prev');if(!box||!$id('em-per'))return;
@@ -3704,9 +3726,9 @@ function renderExportMesaPreviewNow(){
   var rows=[],tb=0,te=0,tl=0;
   loadTraders().forEach(function(t){
     var ops=mesaOpsRange(t,per,'em-from','em-to');
-    var ms=ops.length?calcMensalWith(ops,getCustosForTrader(t)):{brutoBruto:0,totalEmol:0,liquidoMensal:0};
+    var ms=ops.length?calcMensalNota(ops,t):{brutoBruto:0,totalEmol:0,liquidoMensal:0,diasSemNota:0};
     tb+=ms.brutoBruto;te+=ms.totalEmol;tl+=ms.liquidoMensal;
-    rows.push({n:t.name,ops:ops.length,b:ms.brutoBruto,e:ms.totalEmol,l:ms.liquidoMensal});
+    rows.push({n:t.name+(ms.diasSemNota?' <span style="color:var(--warn)">⚠ '+ms.diasSemNota+' dia(s) sem nota</span>':''),ops:ops.length,b:ms.brutoBruto,e:ms.totalEmol,l:ms.liquidoMensal});
   });
   if(withDir){
     var d=filterByPeriod(loadDirOps(),per,'em-from','em-to'),dl=0;
@@ -3717,7 +3739,7 @@ function renderExportMesaPreviewNow(){
   var h='<table style="width:100%;border-collapse:collapse;font-family:var(--mono);font-size:.74rem"><tr style="color:var(--tx2);text-align:left"><th style="padding:.4rem">Participante</th><th>Ops</th><th style="text-align:right">Bruto</th><th style="text-align:right">Emolumentos</th><th style="text-align:right">Líquido (após custos/IR)</th></tr>';
   rows.forEach(function(r){h+='<tr style="border-top:1px solid var(--b2)"><td style="padding:.4rem">'+r.n+'</td><td>'+r.ops+'</td>'+c(r.b)+'<td style="text-align:right">'+(r.e?'-'+fmtR(r.e):'—')+'</td>'+c(r.l)+'</tr>';});
   h+='<tr style="border-top:2px solid var(--b2);font-weight:700"><td style="padding:.4rem">TOTAL DA MESA</td><td></td>'+c(tb)+'<td style="text-align:right">'+(te?'-'+fmtR(te):'—')+'</td>'+c(tl)+'</tr></table>';
-  h+='<p style="font-family:var(--mono);font-size:.66rem;color:var(--tx3);margin-top:.75rem;line-height:1.6">Bruto = resultado em R$ igual ao das Estatísticas/Mesa. Líquido = bruto − emolumentos − IRRF. Altair: valor líquido do Tryd (sem recálculo).</p>';
+  h+='<p style="font-family:var(--mono);font-size:.66rem;color:var(--tx3);margin-top:.75rem;line-height:1.6">Custos e líquido vêm das notas de corretagem importadas; dias sem nota entram só pelo bruto (marcados com ⚠). Altair: valor líquido do Tryd (sem recálculo).</p>';
   box.innerHTML=h;
 }
 
@@ -6581,22 +6603,22 @@ function renderPnl(){
 
 // Pages visible per role
 var ROLE_PAGES = {
-  gestor:  ['today','history','analytics','stats','mesa','metas','diario','pnl','news','estudos','metodo2admin','notas','jornada','exportmesa','certificados','perfil','export','config'],
-  trader:  ['today','history','analytics','stats','diario','pnl','news','estudos','jornada','perfil'],
+  gestor:  ['today','history','analytics','stats','capital','mesa','metas','diario','pnl','news','estudos','metodo2admin','notas','jornada','exportmesa','certificados','perfil','export','config'],
+  trader:  ['today','history','analytics','stats','capital','diario','pnl','news','estudos','jornada','perfil'],
   diretor: ['mesa','metas','diario','pnl','news','estudos','exportmesa','certificados','perfil'],
-  apuracao: ['today','history','analytics','stats','mesa','metas','diario','pnl','news','estudos','jornada','exportmesa','perfil'],
+  apuracao: ['today','history','analytics','stats','capital','mesa','metas','diario','pnl','news','estudos','jornada','exportmesa','perfil'],
   viewer:  ['news','estudos'],
-  metodo2: ['today','history','pnl','estudos','jornada','metodo2','metodo2saque','perfil']
+  metodo2: ['today','history','pnl','capital','estudos','jornada','metodo2','metodo2saque','perfil']
 };
 
 // Nav items to show per role
 var ROLE_NAV = {
-  gestor:  ['today','history','analytics','stats','mesa','metas','diario','pnl','news','estudos','metodo2admin','notas','jornada','exportmesa','certificados','perfil','export','config'],
-  trader:  ['today','history','analytics','stats','diario','pnl','news','estudos','jornada','perfil'],
+  gestor:  ['today','history','analytics','stats','capital','mesa','metas','diario','pnl','news','estudos','metodo2admin','notas','jornada','exportmesa','certificados','perfil','export','config'],
+  trader:  ['today','history','analytics','stats','capital','diario','pnl','news','estudos','jornada','perfil'],
   diretor: ['mesa','metas','diario','pnl','news','estudos','exportmesa','certificados','perfil'],
-  apuracao: ['today','history','analytics','stats','mesa','metas','diario','pnl','news','estudos','jornada','exportmesa','perfil'],
+  apuracao: ['today','history','analytics','stats','capital','mesa','metas','diario','pnl','news','estudos','jornada','exportmesa','perfil'],
   viewer:  ['news','estudos'],
-  metodo2: ['today','history','pnl','estudos','jornada','metodo2','metodo2saque','perfil']
+  metodo2: ['today','history','pnl','capital','estudos','jornada','metodo2','metodo2saque','perfil']
 };
 
 function isDirLike(r){r=r||getRole();return r==='diretor'||r==='apuracao';}
@@ -6612,7 +6634,7 @@ function canAccess(page){
 function applyRoleUI(){
   var role = getRole();
   var allowedNav = ROLE_NAV[role] || ROLE_NAV.trader;
-  var allNavIds = ['today','history','analytics','stats','mesa','metas','diario','pnl','news','estudos','jornada','metodo2','metodo2saque','metodo2admin','notas','exportmesa','certificados','perfil','export','config'];
+  var allNavIds = ['today','history','analytics','stats','capital','mesa','metas','diario','pnl','news','estudos','jornada','metodo2','metodo2saque','metodo2admin','notas','exportmesa','certificados','perfil','export','config'];
 
   // Show/hide sidebar items
   allNavIds.forEach(function(id){
@@ -8382,7 +8404,7 @@ function notasEnsure(cb,force){
   if(!supabase||!currentUser){ if(cb)cb(); return; }
   if(!force&&NOTAS_T&&Date.now()-NOTAS_T<30000){ if(cb)cb(); return; }
   var q=supabase.from('notas_corretagem').select('user_id,data,nr_nota,contratos,bruto,total_custos,irrf,liquido,liquido_nota,taxa_operacional,taxa_registro,emolumentos,outros_custos,impostos').eq('account_type','real').order('data',{ascending:false}).limit(3000);
-  if(getRole()!=='gestor') q=q.eq('user_id',currentUser.id);
+  if(getRole()!=='gestor'&&!isDirLike()) q=q.eq('user_id',currentUser.id);
   q.then(function(res){
     NOTAS_T=Date.now();
     if(res&&!res.error&&res.data){
@@ -8589,6 +8611,135 @@ function notasConfirmar(){
       NOTAS_T=0; notasEnsure(null,true); renderNotas();
     });
   });
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// EVOLUÇÃO DO CAPITAL — capital de fechamento dia a dia, de todo o período
+// Dia com nota de corretagem usa o líquido real; dia sem nota usa o bruto do Profit (marcado).
+// Método 2: parte do capital inicial e desconta saques aprovados. Demais: aportes/retiradas da conta.
+// capBuild() devolve a série diária (data, resultado, capital) e serve de base para o drawdown.
+// ══════════════════════════════════════════════════════════════════════
+var CAP={uid:null,acct:null,dep:{}};
+function capRole(){ return getRole(); }
+function capLoadDeposits(uid,acct,cb){
+  var k=uid+'|'+acct;
+  if(CAP.dep[k]){ cb(CAP.dep[k]); return; }
+  supabase.from('deposits').select('*').eq('user_id',uid).eq('account_type',acct).order('date',{ascending:true}).then(function(r){
+    CAP.dep[k]=((r&&r.data)||[]).map(function(x){ return {id:x.id,tipo:x.tipo,val:parseFloat(x.val)||0,date:x.date,desc:x.description||''}; });
+    cb(CAP.dep[k]);
+  });
+}
+function capCollect(cb){
+  var uid=CAP.uid||currentUser.id, me=(uid===currentUser.id), acct=CAP.acct;
+  var D={uid:uid,acct:acct,ops:[],aportes:[],p:null,saques:[]};
+  function ops(next){
+    if(me){ try{ D.ops=JSON.parse(localStorage.getItem('dt_ops_'+acct)||'[]'); }catch(e){ D.ops=[]; } next(); }
+    else loadDiaryViewOps(uid,acct,function(){ D.ops=((diaryViewOpsCache[uid]||{})[acct])||[]; next(); });
+  }
+  function aportes(next){
+    if(me){ try{ D.aportes=JSON.parse(localStorage.getItem('dt_aportes_'+acct)||'[]'); }catch(e){ D.aportes=[]; } next(); }
+    else capLoadDeposits(uid,acct,function(a){ D.aportes=a; next(); });
+  }
+  function m2(next){
+    if(me&&capRole()==='metodo2'){
+      loadMetodo2Own(function(){ if(metodo2Own&&((metodo2Own.status==='aprovado')?'real':'demo')===acct){ D.p=metodo2Own; D.saques=m2SaquesFor(metodo2OwnSaques,uid,acct); } next(); });
+    } else if(!me&&capRole()==='gestor'){
+      var go=function(){ metodo2AdminList.forEach(function(x){ if(x.user_id===uid&&((x.status==='aprovado')?'real':'demo')===acct){ D.p=x; D.saques=m2SaquesFor(metodo2AdminSaques,uid,acct); } }); next(); };
+      if(metodo2AdminList.length) go(); else loadMetodo2Admin(go);
+    } else next();
+  }
+  ops(function(){ aportes(function(){ m2(function(){ cb(D); }); }); });
+}
+function capBuild(D){
+  var nd=(D.acct==='real'&&NOTAS_DIA[D.uid])||{}, p=D.p, ini=p?(p.data_inicio||''):'';
+  var res={}, mov={}, dias={};
+  D.ops.forEach(function(o){ if(ini&&o.date<ini) return; res[o.date]=(res[o.date]||0)+(o.tipo==='GAIN'?(o.val||0):-(o.val||0)); dias[o.date]=1; });
+  if(p){ D.saques.forEach(function(x){ if(x.status!=='aprovado') return; var d=m2SaqueDate(x); if(!d||d<ini) return; mov[d]=(mov[d]||0)-(parseFloat(x.valor)||0); dias[d]=1; }); }
+  else { D.aportes.forEach(function(a){ mov[a.date]=(mov[a.date]||0)+(a.tipo==='aporte'?a.val:-a.val); dias[a.date]=1; }); }
+  Object.keys(nd).forEach(function(d){ if(ini&&d<ini) return; if(d>today()) return; dias[d]=1; });
+  var base=p?(parseFloat(p.capital_inicial)||0):0, cap=base, pts=[], somaRes=0, pico=base, nNota=0, nOp=0;
+  Object.keys(dias).sort().forEach(function(d){
+    var n=nd[d], r=n?(NOTA_EOD_IRRF?n.liquido_nota:n.liquido):(res[d]||0);
+    cap+=r+(mov[d]||0); somaRes+=r; if(cap>pico) pico=cap;
+    var temOp=res[d]!==undefined||!!n; if(temOp) nOp++; if(n) nNota++;
+    pts.push({d:d,res:r,nota:!!n,nrs:n?n.nrs:[],mov:mov[d]||0,cap:cap,op:temOp});
+  });
+  var modo=p?'metodo2':(D.aportes.length?'aporte':'resultado');
+  return {pts:pts,base:base,cap:cap,res:somaRes,pico:pico,dias:nOp,diasNota:nNota,modo:modo,inicio:ini||null};
+}
+function capSvg(S){
+  var pts=S.pts.slice(); if(S.modo==='metodo2'&&S.inicio) pts.unshift({d:S.inicio,res:0,nota:true,mov:0,cap:S.base,abertura:true});
+  if(!pts.length) return '';
+  var W=920,H=300,mL=64,mR=16,mT=16,mB=34, n=pts.length;
+  var vals=pts.map(function(x){return x.cap;}); if(S.modo==='metodo2') vals.push(S.base);
+  var mn=Math.min.apply(null,vals), mx=Math.max.apply(null,vals); if(mx-mn<1){mx+=1;mn-=1;} var pad=(mx-mn)*0.08; mn-=pad; mx+=pad;
+  var X=function(i){return mL+(n===1?(W-mL-mR)/2:i*(W-mL-mR)/(n-1));}, Y=function(v){return mT+(mx-v)*(H-mT-mB)/(mx-mn);};
+  var h='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block" role="img" aria-label="Evolução do capital">';
+  for(var g=0;g<=4;g++){ var v=mn+(mx-mn)*g/4, y=Y(v); h+='<line x1="'+mL+'" x2="'+(W-mR)+'" y1="'+y+'" y2="'+y+'" stroke="var(--b1)" stroke-width="1"/><text x="'+(mL-8)+'" y="'+(y+4)+'" text-anchor="end" font-size="10" fill="var(--tx3)" font-family="var(--mono)">'+Math.round(v).toLocaleString('pt-BR')+'</text>'; }
+  if(S.modo==='metodo2'){ var yb=Y(S.base); h+='<line x1="'+mL+'" x2="'+(W-mR)+'" y1="'+yb+'" y2="'+yb+'" stroke="var(--tx3)" stroke-width="1" stroke-dasharray="4 4"/><text x="'+(W-mR)+'" y="'+(yb-5)+'" text-anchor="end" font-size="10" fill="var(--tx3)" font-family="var(--mono)">capital inicial</text>'; }
+  var line=pts.map(function(x,i){return (i?'L':'M')+X(i).toFixed(1)+' '+Y(x.cap).toFixed(1);}).join(' ');
+  var ref=(S.modo==='metodo2')?Y(S.base):Y(mn);
+  h+='<path d="'+line+' L'+X(n-1).toFixed(1)+' '+ref.toFixed(1)+' L'+X(0).toFixed(1)+' '+ref.toFixed(1)+' Z" fill="var(--teal)" opacity=".10"/>';
+  h+='<path d="'+line+'" fill="none" stroke="var(--teal)" stroke-width="2" stroke-linejoin="round"/>';
+  var step=Math.max(1,Math.ceil(n/7));
+  pts.forEach(function(x,i){
+    var cx=X(i).toFixed(1), cy=Y(x.cap).toFixed(1);
+    var tip=fmtDate(x.d)+' · capital '+fmtR(x.cap)+(x.abertura?' (capital inicial)':' · dia '+(x.res>=0?'+':'')+fmtR(x.res)+(x.nota?' · nota '+x.nrs.join(','):' · estimado (bruto do Profit)'))+(x.mov?' · '+(x.mov>0?'aporte ':'saque/retirada ')+fmtR(Math.abs(x.mov)):'');
+    if(n<=60||i===n-1||x.mov) h+='<circle cx="'+cx+'" cy="'+cy+'" r="'+(n>60?3:3.6)+'" fill="'+(x.nota?'var(--teal)':'var(--bg)')+'" stroke="var(--teal)" stroke-width="1.6"><title>'+esc(tip)+'</title></circle>';
+    else h+='<circle cx="'+cx+'" cy="'+cy+'" r="6" fill="transparent"><title>'+esc(tip)+'</title></circle>';
+    if(x.mov) h+='<path d="M'+cx+' '+(H-mB+2)+' l5 7 l-5 7 l-5 -7 z" fill="'+(x.mov>0?'var(--gain)':'var(--warn)')+'"><title>'+esc(tip)+'</title></path>';
+    if(i%step===0||i===n-1) h+='<text x="'+cx+'" y="'+(H-6)+'" text-anchor="'+(i===0?'start':i===n-1?'end':'middle')+'" font-size="10" fill="var(--tx3)" font-family="var(--mono)">'+x.d.slice(8)+'/'+x.d.slice(5,7)+'</text>';
+  });
+  return h+'</svg>';
+}
+function capDraw(D){
+  var S=capBuild(D), box=$id('cap-body'); if(!box) return;
+  var rp=S.res>=0?'var(--gain)':'var(--stop)';
+  var titulo=S.modo==='resultado'?'Resultado acumulado':'Capital atual';
+  var h='<div class="kgrid" style="margin-bottom:1rem">'+
+    '<div class="kcard kt"><div class="klbl">'+titulo+'</div><div class="kval" style="font-size:1.05rem">'+fmtR(S.cap)+'</div><div class="ksub">'+(S.pts.length?'em '+fmtDate(S.pts[S.pts.length-1].d):'sem movimento')+'</div></div>'+
+    '<div class="kcard '+(S.res>=0?'kg':'ks')+'"><div class="klbl">Resultado acumulado</div><div class="kval" style="font-size:1.05rem;color:'+rp+'">'+(S.res>=0?'+':'')+fmtR(S.res)+'</div><div class="ksub">líquido onde há nota</div></div>'+
+    (S.modo==='metodo2'?'<div class="kcard ka"><div class="klbl">Capital inicial</div><div class="kval" style="font-size:1.05rem">'+fmtR(S.base)+'</div><div class="ksub">desde '+fmtDate(S.inicio)+'</div></div>':'')+
+    '<div class="kcard kp"><div class="klbl">Maior capital</div><div class="kval" style="font-size:1.05rem">'+fmtR(S.pico)+'</div><div class="ksub">pico do período</div></div>'+
+    '<div class="kcard kw"><div class="klbl">Dias operados</div><div class="kval" style="font-size:1.05rem">'+S.dias+'</div><div class="ksub">'+S.diasNota+' com nota · '+(S.dias-S.diasNota)+' estimado(s)</div></div></div>';
+  if(!S.pts.length){ box.innerHTML=h+'<div style="font-family:var(--mono);font-size:.74rem;color:var(--tx3);padding:1rem">Nenhuma operação nesta conta ainda.</div>'; return; }
+  if(S.modo==='resultado') h+='<div style="font-family:var(--mono);font-size:.68rem;color:var(--warn);margin-bottom:.6rem">Sem aporte registrado nesta conta: a curva mostra o resultado acumulado a partir de zero. Registre o aporte em Hoje → Gerenciar aportes para ver o capital.</div>';
+  h+='<div class="sec" style="margin-bottom:1rem"><div class="sec-title">Capital de fechamento por dia</div>'+capSvg(S)+
+     '<div style="font-family:var(--mono);font-size:.64rem;color:var(--tx3);margin-top:.4rem">● dia com nota de corretagem (líquido real) &nbsp; ○ dia estimado (bruto do Profit, antes de custos) &nbsp; ◆ '+(S.modo==='metodo2'?'saque aprovado':'aporte / retirada')+'</div></div>';
+  h+='<div class="sec"><div class="sec-title">Dia a dia</div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-family:var(--mono);font-size:.72rem"><tr style="color:var(--tx2);text-align:left"><th style="padding:.35rem">Data</th><th style="text-align:right;padding:.35rem">Resultado do dia</th><th style="padding:.35rem .35rem .35rem 1.2rem">Origem</th><th style="text-align:right;padding:.35rem">'+(S.modo==='metodo2'?'Saque':'Aporte / retirada')+'</th><th style="text-align:right;padding:.35rem">Capital</th></tr>';
+  S.pts.slice().reverse().forEach(function(x){
+    h+='<tr style="border-top:1px solid var(--b1)"><td style="padding:.3rem .35rem">'+fmtDate(x.d)+'</td><td style="text-align:right;color:'+(x.res>=0?'var(--gain)':'var(--stop)')+'">'+(x.res>=0?'+':'')+fmtR(x.res)+'</td><td style="padding-left:1.2rem;color:'+(x.nota?'var(--teal)':'var(--warn)')+'">'+(x.nota?'Nota '+esc(x.nrs.join(', ')):'Estimado')+'</td><td style="text-align:right">'+(x.mov?(x.mov>0?'+':'')+fmtR(x.mov):'—')+'</td><td style="text-align:right;font-weight:700">'+fmtR(x.cap)+'</td></tr>';
+  });
+  box.innerHTML=h+'</table></div></div>';
+}
+function capSetAcct(a){ CAP.acct=a; CAP.userAcct=true; renderCapital(); }
+function capPersonChange(){ var s=$id('cap-person-sel'); CAP.uid=(s&&s.value)||null; renderCapital(); }
+function renderCapital(){
+  if(capRole()==='metodo2'&&!CAP.userAcct){
+    // a conta do participante (REAL só depois de aprovado) depende do cadastro: carrega antes de escolher
+    loadMetodo2Own(function(){ CAP.acct=(metodo2Own&&metodo2Own.status==='aprovado')?'real':'demo'; capRender2(); });
+    return;
+  }
+  if(!CAP.acct) CAP.acct=(curAccount==='real'?'real':'demo');
+  capRender2();
+}
+function capRender2(){
+  document.querySelectorAll('#cap-acct-tabs .ptab').forEach(function(b){ b.classList.toggle('on',b.getAttribute('data-ca')===CAP.acct); });
+  var wrap=$id('cap-person-wrap');
+  if(wrap){
+    if(capRole()!=='gestor'){ wrap.style.display='none'; }
+    else {
+      wrap.style.display='flex';
+      var fill=function(profiles){
+        var sel=$id('cap-person-sel'); if(!sel) return; var h='<option value="">— Meu capital —</option>';
+        profiles.forEach(function(p){ if(p.id===currentUser.id) return; h+='<option value="'+p.id+'">'+esc(p.name||p.id)+' ('+esc(p.role||'')+')</option>'; });
+        sel.innerHTML=h; sel.value=CAP.uid||'';
+      };
+      if(gestorProfiles.length) fill(gestorProfiles); else if(supabase) supabase.from('profiles').select('*').order('name').then(function(r){ gestorProfiles=(r&&r.data)||[]; fill(gestorProfiles); });
+    }
+  }
+  var box=$id('cap-body'); if(box&&!box.innerHTML) box.innerHTML='<div style="font-family:var(--mono);font-size:.74rem;color:var(--tx3);padding:1rem">Carregando…</div>';
+  notasEnsure(function(){ capCollect(capDraw); });
 }
 
 // ══════════════════════════════════════════════════════════════════════
