@@ -8251,8 +8251,13 @@ function jrEloSugerido(j){
   if(!j||!j.diag_feito) return j?j.elo:'sem_elo';
   var idx=1;
   for(var i=1;i<JR_ELOS.length;i++){ if(j.xp>=JR_ELOS[i].xp) idx=i; }
-  if(!j.simulador_aprovado) idx=Math.min(idx,jrEloIdx('bronze'));
+  var teto=jrEloTeto(j); if(teto!==null) idx=Math.min(idx,teto);
   return JR_ELOS[idx].k;
+}
+// Até a aprovação no simulador, o elo atual é o teto (mínimo Bronze). Elo da prova inicial vale de imediato.
+function jrEloTeto(j){
+  if(!j||j.simulador_aprovado) return null;
+  return Math.max(jrEloIdx('bronze'),jrEloIdx(j.elo));
 }
 var JR_DIVS=['IV','III','II','I'];
 function jrContaReal(elo){return jrEloIdx(elo)>=jrEloIdx('prata');}
@@ -8484,13 +8489,14 @@ function jrRenderJogo(){
     var span=di.teto-di.piso, pct=Math.max(0,Math.min(100,(j.xp-di.piso)/span*100));
     h+='<div class="meta-bar-bg" style="height:12px"><div class="meta-bar-fill g" style="width:'+pct+'%"></div></div>';
   }
-  if(j.diag_feito&&!j.simulador_aprovado&&j.xp>=JR_ELOS[jrEloIdx('prata')].xp) h+='<div style="font-family:var(--mono);font-size:.68rem;color:var(--warn);margin-top:.5rem">🔒 O Bronze é o limite da conta simulada. Para subir à Prata e liberar a conta real, é preciso ser aprovado no simulador pelo mentor. Seu XP continua acumulando.</div>';
+  (function(){var tt=jrEloTeto(j); var xpIdx=1; for(var q=1;q<JR_ELOS.length;q++){if(j.xp>=JR_ELOS[q].xp)xpIdx=q;}
+    if(j.diag_feito&&tt!==null&&xpIdx>tt) h+='<div style="font-family:var(--mono);font-size:.68rem;color:var(--warn);margin-top:.5rem">🔒 Seu elo está limitado ao <b>'+JR_ELOS[tt].n+'</b> até a aprovação no simulador pelo mentor'+(tt<=jrEloIdx('bronze')?', que também libera a Prata e a conta real':'')+'. Seu XP continua acumulando.</div>';})();
   if(sug!==j.elo&&jrEloIdx(sug)>jrEloIdx(j.elo)) h+='<div style="font-family:var(--mono);font-size:.68rem;color:var(--teal);margin-top:.5rem">⬆ Promoção sugerida: <b>'+jrElo(sug).n+'</b> — aguardando aprovação do mentor.</div>';
   h+='</div></div>';
 
   h+=jrCardOperacoes();
   if(!j.diag_feito){
-    h+='<div class="sec" style="margin-top:1.25rem;padding:1.25rem;border:1px solid var(--acc)"><div class="sec-title">📝 Prova inicial</div><div style="font-family:var(--mono);font-size:.76rem;color:var(--tx2);line-height:1.8;margin-bottom:.8rem">Antes de começar, uma prova de nivelamento define o seu ponto de partida. O desempenho vai de Ferro a Ouro, mas Prata em diante (conta real) só depois de aprovado no simulador. Responda sem consulta e com tranquilidade — a prova só pode ser feita uma vez e quem ainda não conhece o mercado começa no Ferro, sem penalidade.</div><button class="btn btn-p" onclick="jrStartExam(0)">Iniciar prova inicial</button></div>';
+    h+='<div class="sec" style="margin-top:1.25rem;padding:1.25rem;border:1px solid var(--acc)"><div class="sec-title">📝 Prova inicial</div><div style="font-family:var(--mono);font-size:.76rem;color:var(--tx2);line-height:1.8;margin-bottom:.8rem">Antes de começar, uma prova de nivelamento define o seu ponto de partida pela nota geral: abaixo de 60% você começa no Ferro, a partir de 60% no Bronze, a partir de 80% na Prata e com 100% no Ouro. Prata em diante é conta real. Responda sem consulta e com tranquilidade — a prova só pode ser feita uma vez e quem ainda não conhece o mercado começa no Ferro, sem penalidade.</div><button class="btn btn-p" onclick="jrStartExam(0)">Iniciar prova inicial</button></div>';
   } else {
     h+='<div class="sec" style="margin-top:1.25rem"><div class="sec-title">Trilha de módulos</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:.8rem">';
     JR.modulos.filter(function(m){return m.ativo;}).forEach(function(m){
