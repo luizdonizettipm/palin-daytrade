@@ -834,12 +834,12 @@ td{font-family:var(--mono);font-size:.78rem;padding:.65rem 1rem;vertical-align:m
   <div class="pg-head">
     <div>
       <div class="pg-title">📚 Estudos</div>
-      <div class="pg-sub">Biblioteca compartilhada · todos podem consultar e adicionar material</div>
+      <div class="pg-sub" id="est-sub">Biblioteca por elo · você vê o material do seu elo e dos elos anteriores</div>
     </div>
     <button class="btn btn-p btn-sm" onclick="openAddEstudo()">+ Adicionar Material</button>
   </div>
   <div style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:center;margin-bottom:1rem">
-    <input type="text" id="est-search" placeholder="Buscar por nome, descrição ou categoria..." oninput="renderEstudosGrid()" style="flex:1;min-width:220px;font-family:var(--mono);font-size:.72rem;background:var(--s3);border:1px solid var(--b2);border-radius:var(--r);padding:.5rem .75rem;color:var(--tx)">
+    <input type="text" id="est-search" placeholder="Buscar por nome, descrição ou tópico..." oninput="renderEstudosGrid()" style="flex:1;min-width:220px;font-family:var(--mono);font-size:.72rem;background:var(--s3);border:1px solid var(--b2);border-radius:var(--r);padding:.5rem .75rem;color:var(--tx)">
     <div class="ptabs" id="est-ptabs" style="margin:0">
       <button class="ptab on" data-et="all"   onclick="setEstFilter('all')">Todos</button>
       <button class="ptab"    data-et="pdf"   onclick="setEstFilter('pdf')">PDF</button>
@@ -850,9 +850,10 @@ td{font-family:var(--mono);font-size:.78rem;padding:.65rem 1rem;vertical-align:m
       <button class="ptab"    data-et="check" onclick="setEstFilter('check')">✅ Checklist</button>
     </div>
   </div>
+  <div class="ptabs" id="est-elotabs" style="margin:0 0 1rem;flex-wrap:wrap"></div>
   <div id="est-summary"></div>
   <div id="est-pending"></div>
-  <div class="trader-grid" id="est-grid"></div>
+  <div id="est-grid"></div>
   <div id="est-empty" style="display:none;padding:2rem;text-align:center;font-family:var(--mono);font-size:.72rem;color:var(--tx3)">Nenhum material encontrado</div>
 </div>
 
@@ -1581,7 +1582,7 @@ td{font-family:var(--mono);font-size:.78rem;padding:.65rem 1rem;vertical-align:m
     <div class="mdl-title" id="est-modal-title">Adicionar Material</div>
     <div style="display:flex;flex-direction:column;gap:.85rem">
       <div class="fg"><label>Nome do conteúdo</label><input type="text" id="est-titulo" placeholder="ex: Introdução ao Price Action" maxlength="80"></div>
-      <div class="fg"><label>Categoria (opcional)</label><input type="text" id="est-categoria" placeholder="ex: Price Action, Gestão de risco" maxlength="40"></div>
+      <div class="frow"><div class="fg"><label>Elo do material</label><select id="est-elo"></select></div><div class="fg"><label>Tópico</label><input type="text" id="est-categoria" list="est-topics" placeholder="ex: Price Action, Gestão de risco" maxlength="40"><datalist id="est-topics"></datalist></div></div>
       <div class="fg"><label>Descrição (opcional)</label><input type="text" id="est-desc" maxlength="200"></div>
       <div id="est-source-wrap" style="display:flex;flex-direction:column;gap:.65rem">
         <div class="ptabs" id="est-src-tabs" style="margin:0">
@@ -8441,6 +8442,7 @@ function renderJornada(){
     if(jrIsPlayer()) tabs.push(['jogo','🎮 Minha jornada']);
     if(jrIsStaff()) tabs.push(['jogadores','👥 Jogadores'],['questoes','❓ Questões'],['modulos','🧩 Módulos']);
     if(getRole()==='gestor') tabs.push(['equipe','🛡 Equipe']);
+    if(tabs.length) tabs.push(['ranking','🏆 Ranking']);
     if(!tabs.length){ setHtml('jr-body','<div style="padding:1rem;font-family:var(--mono);font-size:.75rem;color:var(--tx3)">A Jornada está disponível para operadores.</div>'); setHtml('jr-tabs',''); return; }
     var ok=tabs.some(function(t){return t[0]===JR.tab;}); if(!ok) JR.tab=tabs[0][0];
     setHtml('jr-tabs',tabs.map(function(t){return '<button class="btn '+(JR.tab===t[0]?'btn-p':'btn-g')+' btn-sm" onclick="jrTab(&quot;'+t[0]+'&quot;)">'+t[1]+'</button>';}).join(''));
@@ -8454,6 +8456,7 @@ function jrRenderTab(){
   else if(JR.tab==='questoes') jrRenderQuestoes();
   else if(JR.tab==='modulos') jrRenderModulos();
   else if(JR.tab==='equipe') jrRenderEquipe();
+  else if(JR.tab==='ranking') jrRenderRanking();
 }
 function jrModal(title,body,foot){setText('jr-modal-title',title);setHtml('jr-modal-body',body);setHtml('jr-modal-foot',foot||'<button class="btn btn-g" onclick="jrCloseModal()">Fechar</button>');$id('jr-modal').classList.add('show');}
 function jrCloseModal(){$id('jr-modal').classList.remove('show');JR.exam=null;}
@@ -8521,6 +8524,30 @@ function jrRenderJogo(){
   JR_ELOS.slice(1).forEach(function(x){h+='<div style="text-align:center;font-family:var(--mono);font-size:.62rem;opacity:'+(jrEloIdx(x.k)<=jrEloIdx(j.elo)?1:.4)+'">'+jrEmblem(x.k,92)+'<div>'+x.n+'</div><div style="color:var(--tx3)">'+x.xp+' XP</div></div>';});
   h+='</div></div>';
   host.innerHTML=h;
+}
+
+
+// ── Ranking (todos veem) ────────────────────────────────────────────────
+JR.rankModo='geral';
+function jrRankModo(m){JR.rankModo=m;jrRenderRanking();}
+function jrRenderRanking(){
+  var host=$id('jr-body');
+  supabase.rpc('jornada_ranking').then(function(res){
+    if(res.error){host.innerHTML='<div style="padding:1rem;font-family:var(--mono);font-size:.75rem;color:var(--stop)">Não foi possível carregar o ranking: '+esc(res.error.message)+'. Verifique se o SQL do ranking foi executado.</div>';return;}
+    var campo=JR.rankModo==='mes'?'xp_30d':'xp';
+    var rows=(res.data||[]).slice().sort(function(a,b){return (b[campo]-a[campo])||(b.xp-a.xp)||String(a.nome||'').localeCompare(String(b.nome||''),'pt-BR');});
+    var h='<div class="sec"><div class="sec-title">🏆 Ranking da mesa</div><div style="display:flex;gap:.5rem;margin:.2rem 0 .8rem"><button class="btn '+(JR.rankModo==='geral'?'btn-p':'btn-g')+' btn-sm" onclick="jrRankModo(&quot;geral&quot;)">XP total</button><button class="btn '+(JR.rankModo==='mes'?'btn-p':'btn-g')+' btn-sm" onclick="jrRankModo(&quot;mes&quot;)">Últimos 30 dias</button></div>';
+    if(!rows.length){host.innerHTML=h+'<div style="font-family:var(--mono);font-size:.72rem;color:var(--tx3);padding:.5rem">Ninguém no ranking ainda. Entra quem concluiu a prova inicial.</div></div>';return;}
+    h+='<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-family:var(--mono);font-size:.78rem"><tr style="color:var(--tx3);text-align:left;font-size:.66rem"><th style="padding:.4rem;width:3rem">#</th><th>Operador</th><th>Elo</th><th style="text-align:right">'+(JR.rankModo==='mes'?'XP (30 dias)':'XP')+'</th>'+(JR.rankModo==='mes'?'<th style="text-align:right">XP total</th>':'')+'</tr>';
+    var medalha=['🥇','🥈','🥉'], pos=0, ant=null, vistos=0;
+    rows.forEach(function(r){
+      vistos++; if(r[campo]!==ant){pos=vistos;ant=r[campo];}
+      var eu=currentUser&&r.user_id===currentUser.id, e=jrElo(r.elo), dv=jrDivisao({elo:r.elo,xp:r.xp});
+      h+='<tr style="border-top:1px solid var(--b1);'+(eu?'background:var(--s3);':'')+'"><td style="padding:.45rem .4rem;font-weight:800;font-size:'+(pos<=3?'1.1rem':'.8rem')+'">'+(pos<=3?medalha[pos-1]:pos)+'</td><td style="font-weight:'+(eu?800:600)+'">'+esc(r.nome||'—')+(eu?' <span style="color:var(--acc);font-size:.62rem">(você)</span>':'')+'</td><td><span style="display:inline-flex;align-items:center;gap:.4rem;color:'+e.c1+'">'+jrEmblem(r.elo,30)+'<b>'+e.n+(dv?' '+dv:'')+'</b></span></td><td style="text-align:right;font-weight:800">'+r[campo]+'</td>'+(JR.rankModo==='mes'?'<td style="text-align:right;color:var(--tx3)">'+r.xp+'</td>':'')+'</tr>';
+    });
+    h+='</table></div><div style="font-family:var(--mono);font-size:.64rem;color:var(--tx3);margin-top:.8rem;line-height:1.7">Entram operadores que concluíram a prova inicial. O XP premia processo: gerenciamento de risco, estudo e disciplina, não o tamanho do lucro.</div></div>';
+    host.innerHTML=h;
+  });
 }
 
 // ── Prova ───────────────────────────────────────────────────────────────
@@ -8604,7 +8631,7 @@ function jrCardOperacoes(){
 }
 function jrLimModal(id){
   var p=jrPlayer(id);if(!p)return; var l=(JR.limMap&&JR.limMap[id])||{};
-  jrModal('📏 Limites — '+(p.nome||''),'<div style="display:flex;flex-direction:column;gap:.7rem"><div class="frow"><div class="fg"><label>Stop diário (R$)</label><input type="number" id="jrl-stop" min="0" step="10" value="'+(l.stop_diario_rs||'')+'" placeholder="ex.: 300"></div><div class="fg"><label>Contratos máximos</label><input type="number" id="jrl-qtd" min="1" step="1" value="'+(l.max_contratos||'')+'" placeholder="ex.: 3"></div></div><div style="font-family:var(--mono);font-size:.68rem;color:var(--tx3);line-height:1.7">O XP de resultado é medido em múltiplos do stop diário. Sem stop definido, o operador só recebe o XP de importação. Vale apenas para pregões ainda não avaliados; dias já fechados não são recalculados.</div></div>','<button class="btn btn-g" onclick="jrCloseModal()">Cancelar</button><button class="btn btn-t" onclick="jrLimSave(&quot;'+id+'&quot;)">Salvar</button>');
+  jrModal('📏 Limites — '+(p.nome||''),'<div style="display:flex;flex-direction:column;gap:.7rem"><div class="frow"><div class="fg"><label>Stop diário (R$)</label><input type="number" id="jrl-stop" min="0" step="10" value="'+(l.stop_diario_rs||'')+'" placeholder="ex.: 300"></div><div class="fg"><label>Contratos máximos</label><input type="number" id="jrl-qtd" min="1" step="1" value="'+(l.max_contratos||'')+'" placeholder="ex.: 3"></div></div><div style="font-family:var(--mono);font-size:.68rem;color:var(--tx3);line-height:1.7">O XP de resultado é medido em múltiplos do stop diário. Sem stop definido, o dia não gera XP. Vale apenas para pregões ainda não avaliados; dias já fechados não são recalculados.</div></div>','<button class="btn btn-g" onclick="jrCloseModal()">Cancelar</button><button class="btn btn-t" onclick="jrLimSave(&quot;'+id+'&quot;)">Salvar</button>');
 }
 function jrLimSave(id){
   var st=parseFloat($id('jrl-stop').value), q=parseInt($id('jrl-qtd').value,10);
@@ -8768,7 +8795,7 @@ function jrStaffDel(u){ if(!confirm('Remover esta pessoa da equipe da Jornada?')
 // ══════════════════════════════════════════════════════════════════════
 // ESTUDOS — biblioteca compartilhada (Supabase Storage privado + tabela estudos)
 // ══════════════════════════════════════════════════════════════════════
-var estudosCache=[], estEditId=null, estSrc='file', estFilter='all';
+var estudosCache=[], estEditId=null, estSrc='file', estFilter='all', estElo='all', estMyElo=null, estVerTudo=false;
 var ESTUDOS_MAX_MB=50;
 var EST_ICONS={pdf:'📕',video:'🎬',doc:'📄',imagem:'🖼',link:'🔗',outro:'📎'};
 var EST_LABELS={pdf:'PDF',video:'Vídeo',doc:'Documento',imagem:'Imagem',link:'Link',outro:'Arquivo'};
@@ -8803,13 +8830,49 @@ function loadEstudos(callback){
     if(callback)callback();
   });
 }
-function renderEstudos(){ loadEstudos(function(){ estLoadProgress(function(){ renderEstudosGrid(); }); }); }
+function estLoadAcesso(cb){
+  var r=getRole(), pl=(r==='trader'||r==='metodo2'||r==='apuracao');
+  estMyElo=null; estVerTudo=!pl;
+  if(estVerTudo||!supabase||!currentUser){ cb(); return; }
+  Promise.all([
+    supabase.from('jornada_jogador').select('elo').eq('user_id',currentUser.id).maybeSingle(),
+    supabase.from('jornada_staff').select('aprovador,curador').eq('user_id',currentUser.id).maybeSingle()
+  ]).then(function(rs){
+    var st=rs[1]&&rs[1].data; if(st&&(st.aprovador||st.curador)) estVerTudo=true;
+    estMyElo=(rs[0]&&rs[0].data&&rs[0].data.elo)||'sem_elo';
+    cb();
+  }).catch(function(){ estMyElo='sem_elo'; cb(); });
+}
+// maior posição de elo que o usuário pode ver/publicar (staff e gestão veem tudo)
+function estRankMax(){ return estVerTudo?JR_ELOS.length-1:jrEloIdx(estMyElo||'sem_elo'); }
+function setEstElo(k){ estElo=k; renderEstudosGrid(); }
+function renderEstudos(){ loadEstudos(function(){ estLoadProgress(function(){ estLoadAcesso(function(){ renderEstudosGrid(); }); }); }); }
+function estFillEloSelect(sel,val){
+  var o='<option value="">Geral (todos os elos)</option>';
+  for(var i=1;i<=estRankMax();i++) o+='<option value="'+JR_ELOS[i].k+'">'+JR_ELOS[i].n+'</option>';
+  sel.innerHTML=o; sel.value=val||'';
+  if(sel.value!==(val||'')) sel.value='';
+}
+function estFillTopics(){
+  var seen={}, o='';
+  estudosCache.forEach(function(e){var c=(e.categoria||'').trim(); if(c&&!seen[c.toLowerCase()]){seen[c.toLowerCase()]=1;o+='<option value="'+esc(c)+'">';}});
+  var dl=$id('est-topics'); if(dl) dl.innerHTML=o;
+}
 
 function renderEstudosGrid(){
   var grid=$id('est-grid'),empty=$id('est-empty');
   if(!grid)return;
   var q=(($id('est-search')||{}).value||'').trim().toLowerCase();
+  // abas de elo (só os que o usuário pode ver)
+  var tabs=$id('est-elotabs');
+  if(tabs){
+    var th='<button class="ptab'+(estElo==='all'?' on':'')+'" onclick="setEstElo(&quot;all&quot;)">Todos</button><button class="ptab'+(estElo==='geral'?' on':'')+'" onclick="setEstElo(&quot;geral&quot;)">Geral</button>';
+    for(var ti=1;ti<=estRankMax();ti++){ var ek=JR_ELOS[ti].k; th+='<button class="ptab'+(estElo===ek?' on':'')+'" onclick="setEstElo(&quot;'+ek+'&quot;)" style="display:inline-flex;align-items:center;gap:.3rem">'+jrEmblem(ek,18)+JR_ELOS[ti].n+'</button>'; }
+    tabs.innerHTML=th;
+  }
   var list=estudosCache.filter(function(e){
+    if(estElo==='geral'){ if(e.elo)return false; }
+    else if(estElo!=='all'&&e.elo!==estElo)return false;
     if(estFilter==='check'){ if(!e.checklist)return false; }
     else if(estFilter==='outro'){ if(e.tipo!=='outro'&&e.tipo!=='imagem')return false; }
     else if(estFilter!=='all'&&e.tipo!==estFilter)return false;
@@ -8818,8 +8881,8 @@ function renderEstudosGrid(){
   });
   if(!list.length){grid.innerHTML='';if(empty)empty.style.display='';return;}
   if(empty)empty.style.display='none';
-  var html='';
-  list.forEach(function(e,idx){
+  function estCard(e,idx){
+    var html='';
     var tc=PALETTE[idx%PALETTE.length];
     var dt=e.created_at?new Date(e.created_at).toLocaleDateString('pt-BR'):'--';
     html+='<div class="tcard">';
@@ -8840,8 +8903,24 @@ function renderEstudosGrid(){
       html+='<button class="btn btn-del btn-sm" onclick="deleteEstudo(&quot;'+e.id+'&quot;)">🗑</button>';
     }
     html+='</div></div>';
+    return html;
+  }
+  // agrupa: Geral primeiro, depois cada elo em ordem crescente; dentro dele, por tópico
+  var grupos={};
+  list.forEach(function(e){var k=e.elo||'geral';(grupos[k]=grupos[k]||[]).push(e);});
+  var ordem=['geral'].concat(JR_ELOS.slice(1).map(function(x){return x.k;})), out='', n=0;
+  ordem.forEach(function(k){
+    var itens=grupos[k]; if(!itens||!itens.length) return;
+    var el=k==='geral'?null:jrElo(k);
+    out+='<div style="display:flex;align-items:center;gap:.6rem;margin:1.2rem 0 .5rem;padding-bottom:.4rem;border-bottom:1px solid var(--b2)">'+(el?jrEmblem(k,34):'<span style="font-size:1.3rem">📚</span>')+'<div style="font-weight:800;font-size:1.05rem;color:'+(el?el.c1:'var(--tx1)')+'">'+(el?el.n:'Geral')+'</div><div style="font-family:var(--mono);font-size:.66rem;color:var(--tx3)">'+itens.length+' material'+(itens.length>1?'is':'')+'</div></div>';
+    var tops={}; itens.forEach(function(e){var t=(e.categoria||'').trim()||'Sem tópico';(tops[t]=tops[t]||[]).push(e);});
+    Object.keys(tops).sort(function(a,b){if(a==='Sem tópico')return 1;if(b==='Sem tópico')return -1;return a.localeCompare(b,'pt-BR');}).forEach(function(t){
+      out+='<div style="font-family:var(--mono);font-size:.7rem;font-weight:700;color:var(--tx2);margin:.8rem 0 .5rem">▸ '+esc(t)+'</div><div class="trader-grid">';
+      tops[t].forEach(function(e){out+=estCard(e,n++);});
+      out+='</div>';
+    });
   });
-  grid.innerHTML=html;
+  grid.innerHTML=out;
   estRenderSummary();
 }
 
@@ -8870,6 +8949,7 @@ function openAddEstudo(){
   setText('est-modal-title','Adicionar Material');
   $id('est-titulo').value='';$id('est-categoria').value='';$id('est-desc').value='';
   $id('est-file').value='';$id('est-link').value='';
+  estFillTopics(); estFillEloSelect($id('est-elo'), (estElo!=='all'&&estElo!=='geral')?estElo:(estVerTudo?'':(estMyElo&&estMyElo!=='sem_elo'?estMyElo:'')));
   $id('est-source-wrap').style.display='flex';
   setEstSrc('file');
   $id('est-modal').classList.add('show');
@@ -8881,6 +8961,7 @@ function openEditEstudo(id){
   estEditId=id;
   setText('est-modal-title','Editar Material');
   $id('est-titulo').value=e.titulo||'';$id('est-categoria').value=e.categoria||'';$id('est-desc').value=e.descricao||'';
+  estFillTopics(); estFillEloSelect($id('est-elo'), e.elo||'');
   $id('est-source-wrap').style.display='none';
   $id('est-modal').classList.add('show');
 }
@@ -8893,7 +8974,7 @@ async function saveEstudo(){
   var titulo=$id('est-titulo').value.trim();
   if(!titulo){toast('Informe o nome do conteúdo','s');return;}
   if(!supabase||!currentUser){toast('Sem conexão com o banco','s');return;}
-  var meta={titulo:titulo,categoria:$id('est-categoria').value.trim(),descricao:$id('est-desc').value.trim()};
+  var meta={titulo:titulo,categoria:$id('est-categoria').value.trim(),descricao:$id('est-desc').value.trim(),elo:$id('est-elo').value||null};
   var btn=$id('est-save-btn');
   function busy(on){if(btn){btn.disabled=on;btn.textContent=on?'Salvando...':'Salvar';}}
   var row=null,uploadedPath=null;
