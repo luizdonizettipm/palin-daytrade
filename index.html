@@ -8343,10 +8343,13 @@ function notaFinaliza(n){
   if(!n.tem_total||!t){ bloq.push('totais da nota não encontrados (falta a última folha?)'); n.avisos=avisos;n.bloqueios=bloq;n.ok=false; return n; }
   var calcLiq=notaRound(t.ajuste_daytrade+t.ajuste_posicao-t.total_custos);
   if(Math.abs(calcLiq-t.total_liquido)>0.011) bloq.push('ajuste − custos ('+calcLiq.toFixed(2)+') difere do total líquido da nota ('+t.total_liquido.toFixed(2)+')');
-  var calcCustos=notaRound(t.taxa_operacional+t.taxa_registro+t.emolumentos+t.outros_custos+t.impostos);
+  var calcCustos=notaRound(t.taxa_operacional+t.taxa_registro+t.emolumentos+t.outros_custos);   // impostos sobre a corretagem ficam fora do "Total de custos operacionais"
   if(Math.abs(calcCustos-t.total_custos)>0.011) avisos.push('soma das taxas ('+calcCustos.toFixed(2)+') difere do total de custos ('+t.total_custos.toFixed(2)+')');
-  var calcNota=notaRound(t.total_liquido-t.irrf_dt-t.irrf-t.irrf_operacional);
-  if(Math.abs(calcNota-t.total_liquido_nota)>0.011) avisos.push('líquido − IRRF ('+calcNota.toFixed(2)+') difere do líquido da nota ('+t.total_liquido_nota.toFixed(2)+')');
+  var calcNota=notaRound(t.total_liquido-t.impostos-t.irrf_dt-t.irrf-t.irrf_operacional);
+  if(Math.abs(calcNota-t.total_liquido_nota)>0.011) avisos.push('líquido − impostos − IRRF ('+calcNota.toFixed(2)+') difere do líquido da nota ('+t.total_liquido_nota.toFixed(2)+') — há uma linha de custo que não reconheci');
+  // Valores oficiais: o líquido real é o que cai na conta (líquido da nota) + o IRRF, que é antecipação de imposto e não custo.
+  n.bruto=notaRound(t.ajuste_daytrade+t.ajuste_posicao); n.irrf_total=notaRound(t.irrf_dt+t.irrf+t.irrf_operacional);
+  n.liquido_real=notaRound(t.total_liquido_nota+n.irrf_total); n.custos_reais=notaRound(n.bruto-n.liquido_real);
   if(n.negocios.length){
     if(Math.abs(n.soma_negocios-t.valor_negocios)>0.011 && Math.abs(n.soma_negocios-t.ajuste_daytrade)>0.011) avisos.push('soma dos negócios ('+n.soma_negocios.toFixed(2)+') não bate com o ajuste da nota ('+t.ajuste_daytrade.toFixed(2)+')');
     if(n.negocios.some(function(x){return !/DAY\s*TRADE/i.test(x.tipo);})) avisos.push('há negócios que não são day trade (posição/ajuste) — conferir');
@@ -8556,11 +8559,11 @@ function notasRenderPreview(){
   var opts='<option value="">— escolher operador —</option>'; NOTAS_ST.profiles.forEach(function(p){ opts+='<option value="'+p.id+'">'+esc(p.name||p.id)+' ('+esc(p.role||'')+')</option>'; });
   var h='<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-family:var(--mono);font-size:.72rem"><tr style="color:var(--tx2);text-align:left"><th style="padding:.35rem">Data</th><th>Titular · código</th><th>Nota</th><th style="text-align:right;white-space:nowrap">Bruto</th><th style="text-align:right;white-space:nowrap">Custos</th><th style="text-align:right;white-space:nowrap">Líquido</th><th style="text-align:right;white-space:nowrap">Líq. da nota</th><th>Operador</th><th>Conferência</th></tr>';
   L.forEach(function(n,i){
-    var t=n.totais, bruto=t?t.ajuste_daytrade+t.ajuste_posicao:0;
+    var t=n.totais, bruto=t?n.bruto:0;
     var st=n.ok?(n.avisos.length?'<span style="color:var(--warn)">⚠ '+esc(n.avisos.join('; '))+'</span>':'<span style="color:var(--gain)">✓ bate (negócios, custos e líquido)</span>'):'<span style="color:var(--stop)">⛔ '+esc(n.bloqueios.join('; '))+'</span>';
     var sel='<select onchange="NOTAS_ST.itens['+i+'].user_id=this.value;notasRenderPreview()" style="font-family:var(--mono);font-size:.7rem">'+opts.replace('value="'+n.user_id+'"','value="'+n.user_id+'" selected')+'</select>';
     h+='<tr style="border-top:1px solid var(--b1)"><td style="padding:.3rem .35rem">'+fmtDate(n.data)+'</td><td>'+esc(n.titular||'—')+' · '+esc(n.cod||'—')+'</td><td>'+esc(n.nr)+(n.folhas>1?' ('+n.folhas+' folhas)':'')+'</td>'+
-      (t?'<td style="text-align:right;white-space:nowrap">'+notaFmt(bruto,1)+'</td><td style="text-align:right;white-space:nowrap">-'+fmtR(t.total_custos)+'</td><td style="text-align:right;white-space:nowrap;font-weight:700">'+notaFmt(t.total_liquido,1)+'</td><td style="text-align:right;white-space:nowrap">'+notaFmt(t.total_liquido_nota,1)+'</td>':'<td colspan="4"></td>')+
+      (t?'<td style="text-align:right;white-space:nowrap">'+notaFmt(bruto,1)+'</td><td style="text-align:right;white-space:nowrap">-'+fmtR(n.custos_reais)+'</td><td style="text-align:right;white-space:nowrap;font-weight:700">'+notaFmt(n.liquido_real,1)+'</td><td style="text-align:right;white-space:nowrap">'+notaFmt(t.total_liquido_nota,1)+'</td>':'<td colspan="4"></td>')+
       '<td>'+sel+'</td><td style="max-width:260px">'+st+'</td></tr>';
   });
   var prontas=L.filter(function(n){return n.ok&&n.user_id;}).length;
@@ -8573,9 +8576,9 @@ function notasConfirmar(){
   var contas={}; L.forEach(function(n){ contas[n.cod]={cod_cliente:n.cod,user_id:n.user_id,account_type:'real',titular:n.titular||null}; });
   var rows=L.map(function(n){ var t=n.totais; return {
     user_id:n.user_id,account_type:'real',cod_cliente:n.cod,titular:n.titular||null,nr_nota:n.nr,data:n.data,contratos:n.contratos,
-    bruto:t.ajuste_daytrade+t.ajuste_posicao,taxa_operacional:t.taxa_operacional,taxa_registro:t.taxa_registro,emolumentos:t.emolumentos,
-    outros_custos:t.outros_custos,impostos:t.impostos,total_custos:t.total_custos,irrf:Math.round((t.irrf_dt+t.irrf+t.irrf_operacional)*100)/100,
-    liquido:t.total_liquido,liquido_nota:t.total_liquido_nota,folhas:n.folhas,importado_por:currentUser.id}; });
+    bruto:n.bruto,taxa_operacional:t.taxa_operacional,taxa_registro:t.taxa_registro,emolumentos:t.emolumentos,
+    outros_custos:t.outros_custos,impostos:t.impostos,total_custos:n.custos_reais,irrf:n.irrf_total,
+    liquido:n.liquido_real,liquido_nota:t.total_liquido_nota,folhas:n.folhas,importado_por:currentUser.id}; });
   function fail(m){ toast('Erro: '+m,'s'); notasRenderPreview(); }
   supabase.from('notas_contas').upsert(Object.keys(contas).map(function(k){return contas[k];}),{onConflict:'cod_cliente'}).then(function(r1){
     if(r1.error){ fail(r1.error.message); return; }
