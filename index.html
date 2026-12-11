@@ -8645,6 +8645,38 @@ function notasConfirmar(){
 var CAP={uid:null,acct:null,dep:{}};
 // Ajuste de capital (conta real): o gestor informa o saldo real do operador numa data; a partir dela o capital segue pelas notas.
 var CAPAJ={rows:{},loaded:{},asked:{}};
+// CDI (benchmark, só para o gestor): série diária do Banco Central (SGS 12). Se a busca falhar, usa a taxa anual manual (252 dias úteis).
+var CDI={daily:{},from:null,fetched:false,failAt:0,err:'',ate:''};
+function cdiManual(){ var v=parseFloat(String(localStorage.getItem('dt_cdi_manual')||'').replace(',','.')); return isFinite(v)&&v>0?v:0; }
+function cdiSrc(){ return Object.keys(CDI.daily).length?'bcb':(cdiManual()?'manual':'none'); }
+function cdiFmtBR(iso){ return iso.slice(8)+'/'+iso.slice(5,7)+'/'+iso.slice(0,4); }
+function cdiEnsure(from,cb){
+  if(capRole()!=='gestor'||!from||typeof fetch!=='function'){ cb(); return; }
+  if(CDI.fetched&&CDI.from&&CDI.from<=from&&(Object.keys(CDI.daily).length||Date.now()-CDI.failAt<300000)){ cb(); return; }
+  var url='https://api.bcb.gov.br/dados/serie/bcdata.sgs.12/dados?formato=json&dataInicial='+cdiFmtBR(from)+'&dataFinal='+cdiFmtBR(today());
+  var done=false, fin=function(){ if(done) return; done=true; cb(); };
+  var to=setTimeout(function(){ CDI.fetched=true; CDI.from=from; CDI.failAt=Date.now(); CDI.err='tempo esgotado'; fin(); },8000);
+  fetch(url).then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); }).then(function(L){
+    if(done) return; clearTimeout(to);
+    var d={}, ate=''; (L||[]).forEach(function(x){ var m=/^(\d\d)\/(\d\d)\/(\d{4})$/.exec(x.data||''); var v=parseFloat(String(x.valor).replace(',','.')); if(m&&isFinite(v)){ var k=m[3]+'-'+m[2]+'-'+m[1]; d[k]=v/100; if(k>ate) ate=k; } });
+    if(!Object.keys(d).length) throw new Error('resposta vazia');
+    CDI.daily=d; CDI.from=from; CDI.fetched=true; CDI.err=''; CDI.ate=ate; fin();
+  }).catch(function(e){ if(done) return; clearTimeout(to); CDI.fetched=true; CDI.from=from; CDI.failAt=Date.now(); CDI.err=(e&&e.message)||'falha'; fin(); });
+}
+function cdiFactor(a,b){
+  // fator acumulado do CDI nos dias úteis de (a, b]
+  if(!a||!b||b<=a) return 1;
+  if(cdiSrc()==='bcb'){ var f=1; Object.keys(CDI.daily).forEach(function(k){ if(k>a&&k<=b) f*=1+CDI.daily[k]; }); return f; }
+  var ann=cdiManual(); if(!ann) return 1;
+  var n=0, d=new Date(a+'T12:00:00'), e=new Date(b+'T12:00:00');
+  while(d<e){ d.setDate(d.getDate()+1); var w=d.getDay(); if(w!==0&&w!==6) n++; }
+  return Math.pow(1+ann/100,n/252);
+}
+function capCdiSalvar(){
+  var el=$id('cap-cdi-man'); var v=parseFloat(String((el&&el.value)||'').replace(',','.'));
+  if(!isFinite(v)||v<=0||v>100){ toast('Informe o CDI anual em %, ex.: 14,5','s'); return; }
+  localStorage.setItem('dt_cdi_manual',String(v)); toast('CDI manual salvo','g'); capRender2();
+}
 function capajKey(uid,acct){ return uid+'|'+acct; }
 function capajLoad(uid,acct,cb,force){
   var k=capajKey(uid,acct);
@@ -8706,7 +8738,27 @@ function capBuild(D){
     pts.push({d:d,res:r,nota:!!n,nrs:n?n.nrs:[],mov:mov[d]||0,cap:cap,op:temOp});
   });
   var modo=p?'metodo2':(aj?'ajustado':(D.aportes.length?'aporte':'resultado'));
-  return {pts:pts,base:base,cap:cap,res:somaRes,pico:pico,dias:nOp,diasNota:nNota,modo:modo,inicio:ini||cut||null,aj:aj};
+  // Drawdown de fechamento sobre o RESULTADO acumulado: aporte, retirada e saque não contam como ganho nem perda
+  var eqs=[], eq=0, peak=0, peakDate=ini||cut||null, peakIdx=-1, cm=0, dd={max:0,maxPct:0,maxPico:null,maxVale:null,maxRecup:null,maxPicoVal:0,maxIdx:-1};
+  pts.forEach(function(x,i){
+    eq+=x.res; cm+=x.mov; eqs.push(eq);
+    if(eq>peak){ peak=eq; peakDate=x.d; peakIdx=i; }
+    x.dd=peak-eq; var capPk=base+cm+peak; x.ddPct=capPk>0?x.dd/capPk*100:0;
+    if(x.dd>dd.max+0.004){ dd.max=x.dd; dd.maxPct=x.ddPct; dd.maxPico=peakDate; dd.maxVale=x.d; dd.maxPicoVal=peak; dd.maxIdx=i; }
+  });
+  if(dd.maxIdx>=0){ for(var j=dd.maxIdx+1;j<pts.length;j++){ if(eqs[j]>=dd.maxPicoVal-0.004){ dd.maxRecup=pts[j].d; break; } } }
+  var last=pts.length?pts[pts.length-1]:null;
+  dd.atual=last?last.dd:0; dd.atualPct=last?last.ddPct:0; dd.pico=peakDate; dd.desdePico=pts.length-1-peakIdx;
+  // CDI (só gestor): quanto o mesmo capital teria rendido a 100% do CDI, com os mesmos aportes e saques
+  var cdi=null;
+  if(capRole()==='gestor'&&modo!=='resultado'&&cdiSrc()!=='none'&&pts.length){
+    var prev=ini||cut||pts[0].d, v=base, arr=[];
+    pts.forEach(function(x){ v=v*cdiFactor(prev,x.d)+(x.mov||0); arr.push(v); prev=x.d; });
+    var cdiFim=arr[arr.length-1], ref=base+pts.reduce(function(a,x){return a+(x.mov||0);},0);
+    cdi={pts:arr,fim:cdiFim,ref:ref,src:cdiSrc(),ate:CDI.ate};
+    if(ref>0){ cdi.resPct=(cap-ref)/ref*100; cdi.cdiPct=(cdiFim-ref)/ref*100; cdi.pp=cdi.resPct-cdi.cdiPct; cdi.exc=cap-cdiFim; }
+  }
+  return {pts:pts,base:base,cap:cap,res:somaRes,pico:pico,dias:nOp,diasNota:nNota,modo:modo,inicio:ini||cut||null,aj:aj,dd:dd,cdi:cdi};
 }
 function capSvg(S){
   var ab=(S.modo==='metodo2'||S.modo==='ajustado');
@@ -8714,6 +8766,7 @@ function capSvg(S){
   if(!pts.length) return '';
   var W=920,H=300,mL=64,mR=16,mT=16,mB=34, n=pts.length;
   var vals=pts.map(function(x){return x.cap;}); if(ab) vals.push(S.base);
+  var cdiV=null; if(S.cdi&&S.cdi.pts.length===S.pts.length){ cdiV=S.cdi.pts.slice(); if(ab&&S.inicio) cdiV.unshift(S.base); cdiV.forEach(function(v){ vals.push(v); }); }
   var mn=Math.min.apply(null,vals), mx=Math.max.apply(null,vals); if(mx-mn<1){mx+=1;mn-=1;} var pad=(mx-mn)*0.08; mn-=pad; mx+=pad;
   var X=function(i){return mL+(n===1?(W-mL-mR)/2:i*(W-mL-mR)/(n-1));}, Y=function(v){return mT+(mx-v)*(H-mT-mB)/(mx-mn);};
   var h='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block" role="img" aria-label="Evolução do capital">';
@@ -8723,6 +8776,7 @@ function capSvg(S){
   var ref=ab?Y(S.base):Y(mn);
   h+='<path d="'+line+' L'+X(n-1).toFixed(1)+' '+ref.toFixed(1)+' L'+X(0).toFixed(1)+' '+ref.toFixed(1)+' Z" fill="var(--teal)" opacity=".10"/>';
   h+='<path d="'+line+'" fill="none" stroke="var(--teal)" stroke-width="2" stroke-linejoin="round"/>';
+  if(cdiV&&cdiV.length===n){ h+='<path d="'+cdiV.map(function(v,i){return (i?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1);}).join(' ')+'" fill="none" stroke="var(--warn)" stroke-width="1.6" stroke-dasharray="6 4" stroke-linejoin="round"><title>Capital a 100% do CDI</title></path>'; }
   var step=Math.max(1,Math.ceil(n/7));
   pts.forEach(function(x,i){
     var cx=X(i).toFixed(1), cy=Y(x.cap).toFixed(1);
@@ -8730,6 +8784,52 @@ function capSvg(S){
     if(n<=60||i===n-1||x.mov) h+='<circle cx="'+cx+'" cy="'+cy+'" r="'+(n>60?3:3.6)+'" fill="'+(x.nota?'var(--teal)':'var(--bg)')+'" stroke="var(--teal)" stroke-width="1.6"><title>'+esc(tip)+'</title></circle>';
     else h+='<circle cx="'+cx+'" cy="'+cy+'" r="6" fill="transparent"><title>'+esc(tip)+'</title></circle>';
     if(x.mov) h+='<path d="M'+cx+' '+(H-mB+2)+' l5 7 l-5 7 l-5 -7 z" fill="'+(x.mov>0?'var(--gain)':'var(--warn)')+'"><title>'+esc(tip)+'</title></path>';
+    if(i%step===0||i===n-1) h+='<text x="'+cx+'" y="'+(H-6)+'" text-anchor="'+(i===0?'start':i===n-1?'end':'middle')+'" font-size="10" fill="var(--tx3)" font-family="var(--mono)">'+x.d.slice(8)+'/'+x.d.slice(5,7)+'</text>';
+  });
+  return h+'</svg>';
+}
+function capPct(v){ return (v>=0?'+':'')+v.toFixed(2).replace('.',',')+'%'; }
+function capDdKpis(S){
+  var d=S.dd; if(!d||!S.pts.length) return '';
+  var atualSub=d.atual>0?'desde o pico de '+fmtDate(d.pico)+' · '+d.desdePico+' pregão(ões)':(d.pico?'no pico do resultado':'sem pico ainda');
+  var maxSub=d.maxPico?(fmtDate(d.maxPico)+' → '+fmtDate(d.maxVale)+(d.maxRecup?' · recuperado em '+fmtDate(d.maxRecup):' · em aberto')):'sem queda no período';
+  return '<div class="kcard ks"><div class="klbl">Drawdown atual</div><div class="kval" style="font-size:1.05rem;color:'+(d.atual>0?'var(--stop)':'var(--gain)')+'">'+(d.atual>0?'-':'')+fmtR(d.atual)+'</div><div class="ksub">'+(d.atual>0?d.atualPct.toFixed(2).replace('.',',')+'% · ':'')+atualSub+'</div></div>'+
+    '<div class="kcard ks"><div class="klbl">Drawdown máximo</div><div class="kval" style="font-size:1.05rem;color:'+(d.max>0?'var(--stop)':'var(--tx1)')+'">'+(d.max>0?'-':'')+fmtR(d.max)+'</div><div class="ksub">'+(d.max>0?d.maxPct.toFixed(2).replace('.',',')+'% · ':'')+maxSub+'</div></div>';
+}
+function capCdiKpis(S){
+  var c=S.cdi; if(!c||c.ref<=0||c.pp===undefined) return '';
+  return '<div class="kcard ka"><div class="klbl">Capital a 100% do CDI</div><div class="kval" style="font-size:1.05rem">'+fmtR(c.fim)+'</div><div class="ksub">CDI '+capPct(c.cdiPct)+' no período</div></div>'+
+    '<div class="kcard '+(c.exc>=0?'kg':'ks')+'"><div class="klbl">Capital vs CDI</div><div class="kval" style="font-size:1.05rem;color:'+(c.exc>=0?'var(--gain)':'var(--stop)')+'">'+(c.exc>=0?'+':'')+fmtR(c.exc)+'</div><div class="ksub">'+(c.pp>=0?'+':'')+c.pp.toFixed(2).replace('.',',')+' p.p. · resultado '+capPct(c.resPct)+'</div></div>';
+}
+function capM2Kpi(D){
+  if(!D.p) return '';
+  try{ var c=metodo2CalcProgress(D.p,D.ops,D.saques); if(!c||!c.eod) return '';
+    return '<div class="kcard '+(c.folga>0?'kp':'ks')+'"><div class="klbl">Folga até o piso EOD</div><div class="kval" style="font-size:1.05rem">'+fmtR(Math.max(0,c.folga))+'</div><div class="ksub">piso '+fmtR(c.pisoR)+(c.travado?' · travado':'')+'</div></div>';
+  }catch(e){ return ''; }
+}
+function capCdiBar(S){
+  if(capRole()!=='gestor'||S.modo==='resultado') return '';
+  var src=cdiSrc(), txt;
+  if(src==='bcb') txt='CDI: Banco Central (série 12) até '+fmtDate(CDI.ate)+'. Dias sem divulgação ainda não rendem.';
+  else if(src==='manual') txt='CDI: taxa manual de '+String(cdiManual()).replace('.',',')+'% a.a. (252 dias úteis)'+(CDI.err?' — Banco Central indisponível ('+esc(CDI.err)+')':'')+'.';
+  else txt='CDI indisponível'+(CDI.err?' ('+esc(CDI.err)+')':'')+'. Informe a taxa anual para ver a comparação.';
+  return '<div style="font-family:var(--mono);font-size:.66rem;color:var(--tx2);margin-bottom:.8rem;display:flex;gap:.6rem;align-items:center;flex-wrap:wrap"><span>'+txt+'</span>'+
+    (src!=='bcb'?'<input type="text" id="cap-cdi-man" placeholder="CDI % a.a." value="'+(cdiManual()||'')+'" style="width:90px;font-family:var(--mono);font-size:.7rem"><button class="btn btn-sm" onclick="capCdiSalvar()">Salvar</button>':'')+'</div>';
+}
+function capDdSvg(S){
+  var ab=(S.modo==='metodo2'||S.modo==='ajustado');
+  var pts=S.pts.map(function(x){return {d:x.d,dd:x.dd||0,pct:x.ddPct||0};}); if(ab&&S.inicio) pts.unshift({d:S.inicio,dd:0,pct:0});
+  if(!pts.length) return '';
+  var W=920,H=150,mL=64,mR=16,mT=12,mB=26,n=pts.length, mx=Math.max.apply(null,pts.map(function(x){return x.dd;})); if(mx<1) mx=1;
+  var X=function(i){return mL+(n===1?(W-mL-mR)/2:i*(W-mL-mR)/(n-1));}, Y=function(v){return mT+v*(H-mT-mB)/mx;};
+  var h='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block" role="img" aria-label="Drawdown">';
+  [0,0.5,1].forEach(function(g){ var v=mx*g, y=Y(v); h+='<line x1="'+mL+'" x2="'+(W-mR)+'" y1="'+y+'" y2="'+y+'" stroke="var(--b1)" stroke-width="1"/><text x="'+(mL-8)+'" y="'+(y+4)+'" text-anchor="end" font-size="10" fill="var(--tx3)" font-family="var(--mono)">'+(v>0?'-':'')+Math.round(v).toLocaleString('pt-BR')+'</text>'; });
+  var line=pts.map(function(x,i){return (i?'L':'M')+X(i).toFixed(1)+' '+Y(x.dd).toFixed(1);}).join(' ');
+  h+='<path d="'+line+' L'+X(n-1).toFixed(1)+' '+Y(0).toFixed(1)+' L'+X(0).toFixed(1)+' '+Y(0).toFixed(1)+' Z" fill="var(--stop)" opacity=".16"/><path d="'+line+'" fill="none" stroke="var(--stop)" stroke-width="1.8" stroke-linejoin="round"/>';
+  var step=Math.max(1,Math.ceil(n/7));
+  pts.forEach(function(x,i){
+    var cx=X(i).toFixed(1), tip=fmtDate(x.d)+' · drawdown '+(x.dd>0?'-':'')+fmtR(x.dd)+(x.dd>0?' ('+x.pct.toFixed(2).replace('.',',')+'%)':'');
+    if(n<=60||i===n-1) h+='<circle cx="'+cx+'" cy="'+Y(x.dd).toFixed(1)+'" r="3" fill="var(--stop)"><title>'+esc(tip)+'</title></circle>'; else h+='<circle cx="'+cx+'" cy="'+Y(x.dd).toFixed(1)+'" r="6" fill="transparent"><title>'+esc(tip)+'</title></circle>';
     if(i%step===0||i===n-1) h+='<text x="'+cx+'" y="'+(H-6)+'" text-anchor="'+(i===0?'start':i===n-1?'end':'middle')+'" font-size="10" fill="var(--tx3)" font-family="var(--mono)">'+x.d.slice(8)+'/'+x.d.slice(5,7)+'</text>';
   });
   return h+'</svg>';
@@ -8745,15 +8845,17 @@ function capDraw(D){
     (S.modo==='metodo2'?'<div class="kcard ka"><div class="klbl">Capital inicial</div><div class="kval" style="font-size:1.05rem">'+fmtR(S.base)+'</div><div class="ksub">desde '+fmtDate(S.inicio)+'</div></div>':'')+
     (S.modo==='ajustado'?'<div class="kcard ka"><div class="klbl">Saldo base (ajustado)</div><div class="kval" style="font-size:1.05rem">'+fmtR(S.base)+'</div><div class="ksub">após o pregão de '+fmtDate(S.inicio)+'</div></div>':'')+
     '<div class="kcard kp"><div class="klbl">Maior capital</div><div class="kval" style="font-size:1.05rem">'+fmtR(S.pico)+'</div><div class="ksub">pico do período</div></div>'+
+    capDdKpis(S)+capCdiKpis(S)+capM2Kpi(D)+
     '<div class="kcard kw"><div class="klbl">Dias operados</div><div class="kval" style="font-size:1.05rem">'+S.dias+'</div><div class="ksub">'+S.diasNota+' com nota · '+(S.dias-S.diasNota)+' estimado(s)</div></div></div>';
-  h=ajInfo+h;
+  h=ajInfo+capCdiBar(S)+h;
   if(!S.pts.length){ box.innerHTML=h+'<div style="font-family:var(--mono);font-size:.74rem;color:var(--tx3);padding:1rem">'+(S.modo==='ajustado'?'Nenhuma operação depois de '+fmtDate(S.inicio)+'.':'Nenhuma operação nesta conta ainda.')+'</div>'; return; }
   if(S.modo==='resultado') h+='<div style="font-family:var(--mono);font-size:.68rem;color:var(--warn);margin-bottom:.6rem">Sem aporte registrado nesta conta: a curva mostra o resultado acumulado a partir de zero. Registre o aporte em Hoje → Gerenciar aportes para ver o capital.</div>';
   h+='<div class="sec" style="margin-bottom:1rem"><div class="sec-title">Capital de fechamento por dia</div>'+capSvg(S)+
-     '<div style="font-family:var(--mono);font-size:.64rem;color:var(--tx3);margin-top:.4rem">● dia com nota de corretagem (líquido real) &nbsp; ○ dia estimado (bruto do Profit, antes de custos) &nbsp; ◆ '+(S.modo==='metodo2'?'saque aprovado':'aporte / retirada')+'</div></div>';
-  h+='<div class="sec"><div class="sec-title">Dia a dia</div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-family:var(--mono);font-size:.72rem"><tr style="color:var(--tx2);text-align:left"><th style="padding:.35rem">Data</th><th style="text-align:right;padding:.35rem">Resultado do dia</th><th style="padding:.35rem .35rem .35rem 1.2rem">Origem</th><th style="text-align:right;padding:.35rem">'+(S.modo==='metodo2'?'Saque':'Aporte / retirada')+'</th><th style="text-align:right;padding:.35rem">Capital</th></tr>';
+     '<div style="font-family:var(--mono);font-size:.64rem;color:var(--tx3);margin-top:.4rem">● dia com nota de corretagem (líquido real) &nbsp; ○ dia estimado (bruto do Profit, antes de custos) &nbsp; ◆ '+(S.modo==='metodo2'?'saque aprovado':'aporte / retirada')+(S.cdi?' &nbsp; ┄ capital a 100% do CDI':'')+'</div></div>'+
+     '<div class="sec" style="margin-bottom:1rem"><div class="sec-title">Drawdown (queda desde o pico do resultado)</div>'+capDdSvg(S)+'<div style="font-family:var(--mono);font-size:.64rem;color:var(--tx3);margin-top:.4rem">Medido no fechamento de cada dia, sobre o resultado acumulado (aportes, retiradas e saques não contam). Não captura a queda durante o pregão.</div></div>';
+  h+='<div class="sec"><div class="sec-title">Dia a dia</div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-family:var(--mono);font-size:.72rem"><tr style="color:var(--tx2);text-align:left"><th style="padding:.35rem">Data</th><th style="text-align:right;padding:.35rem">Resultado do dia</th><th style="padding:.35rem .35rem .35rem 1.2rem">Origem</th><th style="text-align:right;padding:.35rem">'+(S.modo==='metodo2'?'Saque':'Aporte / retirada')+'</th><th style="text-align:right;padding:.35rem">Drawdown</th><th style="text-align:right;padding:.35rem">Capital</th></tr>';
   S.pts.slice().reverse().forEach(function(x){
-    h+='<tr style="border-top:1px solid var(--b1)"><td style="padding:.3rem .35rem">'+fmtDate(x.d)+'</td><td style="text-align:right;color:'+(x.res>=0?'var(--gain)':'var(--stop)')+'">'+(x.res>=0?'+':'')+fmtR(x.res)+'</td><td style="padding-left:1.2rem;color:'+(x.nota?'var(--teal)':'var(--warn)')+'">'+(x.nota?'Nota '+esc(x.nrs.join(', ')):'Estimado')+'</td><td style="text-align:right">'+(x.mov?(x.mov>0?'+':'')+fmtR(x.mov):'—')+'</td><td style="text-align:right;font-weight:700">'+fmtR(x.cap)+'</td></tr>';
+    h+='<tr style="border-top:1px solid var(--b1)"><td style="padding:.3rem .35rem">'+fmtDate(x.d)+'</td><td style="text-align:right;color:'+(x.res>=0?'var(--gain)':'var(--stop)')+'">'+(x.res>=0?'+':'')+fmtR(x.res)+'</td><td style="padding-left:1.2rem;color:'+(x.nota?'var(--teal)':'var(--warn)')+'">'+(x.nota?'Nota '+esc(x.nrs.join(', ')):'Estimado')+'</td><td style="text-align:right">'+(x.mov?(x.mov>0?'+':'')+fmtR(x.mov):'—')+'</td><td style="text-align:right;color:'+(x.dd>0?'var(--stop)':'var(--tx3)')+'">'+(x.dd>0?'-'+fmtR(x.dd):'—')+'</td><td style="text-align:right;font-weight:700">'+fmtR(x.cap)+'</td></tr>';
   });
   box.innerHTML=h+'</table></div></div>';
 }
@@ -8830,7 +8932,11 @@ function capRender2(){
   capajBox();
   if(capRole()==='gestor'&&!CAP.uid){ if(box) box.innerHTML='<div style="font-family:var(--mono);font-size:.74rem;color:var(--tx3);padding:1rem">Selecione um operador no topo para ver a evolução do capital dele.</div>'; return; }
   if(box&&!box.innerHTML) box.innerHTML='<div style="font-family:var(--mono);font-size:.74rem;color:var(--tx3);padding:1rem">Carregando…</div>';
-  notasEnsure(function(){ capCollect(capDraw); });
+  notasEnsure(function(){ capCollect(function(D){
+    var first=null; (D.ops||[]).concat(D.aportes||[]).forEach(function(o){ if(!first||o.date<first) first=o.date; });
+    var from=(D.p&&D.p.data_inicio)||(D.aj&&D.aj.data_ref)||first||today();
+    cdiEnsure(from,function(){ capDraw(D); });
+  }); });
 }
 
 // ══════════════════════════════════════════════════════════════════════
