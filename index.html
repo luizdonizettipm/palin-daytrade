@@ -3267,25 +3267,24 @@ function calcSaldo(){
   var ops=loadOps();
   // Ajuste de capital lançado pelo gestor (conta real): vale o saldo informado + o que vem depois da data de referência
   var aj=(curAccount==='real'&&typeof currentUser!=='undefined'&&currentUser&&currentUser.id&&typeof capajActive==='function')?capajActive(currentUser.id,'real'):null;
-  if(aj){
-    ops=ops.filter(function(o){return o.date>aj.data_ref;});
-    aportes=aportes.filter(function(a){return a.date>aj.data_ref;});
-  }
+  var ajDelta=0, ajBase=false;
+  if(aj){ var kk=capajCalc(currentUser.id,ops,aportes,aj); ajDelta=kk.delta; ajBase=kk.comoBase; }
   // Total aportado e retirado
   var totalIn=0,totalOut=0;
   aportes.forEach(function(a){
     if(a.tipo==='aporte')totalIn+=a.val;
     else totalOut+=a.val;
   });
-  var capitalLiquido=totalIn-totalOut+(aj?aj.saldo:0);
+  var capitalLiquido=totalIn-totalOut+(aj&&ajBase?ajDelta:0);
   // Resultado financeiro total das operações (sum of val fields)
   var resultadoOps=0;
   if(aj){
     // dia com nota usa o líquido real da nota; dia sem nota usa o bruto do app (provisório)
     var nd=NOTAS_DIA[currentUser.id]||{}, dd={};
     ops.forEach(function(o){ dd[o.date]=(dd[o.date]||0)+(o.tipo==='GAIN'?(o.val||0):-(o.val||0)); });
-    Object.keys(nd).forEach(function(d){ if(d>aj.data_ref&&d<=today()&&dd[d]===undefined) dd[d]=0; });
+    Object.keys(nd).forEach(function(d){ if(d<=today()&&dd[d]===undefined) dd[d]=0; });
     Object.keys(dd).forEach(function(d){ var n=nd[d]; resultadoOps+=n?(NOTA_EOD_IRRF?n.liquido_nota:n.liquido):dd[d]; });
+    if(!ajBase) resultadoOps+=ajDelta;   // lançamento de conciliação entra no resultado: aporte + resultado = saldo
   } else
   ops.forEach(function(o){
     var v=o.val||0;
@@ -3313,7 +3312,7 @@ function calcSaldo(){
     ptsNet:ptsNet,diasOp:Object.keys(g).length,
     bestDay:bestDay,bestVal:bestVal===-Infinity?null:bestVal,
     worstDay:worstDay,worstVal:worstVal===Infinity?null:worstVal,
-    hasAporte:aportes.length>0||!!aj, ajuste:aj
+    hasAporte:aportes.length>0||!!aj, ajuste:aj, ajDelta:ajDelta, ajBase:ajBase
   };
 }
 
@@ -3345,9 +3344,9 @@ function renderSaldo(){
     sv.style.fontSize='';
   }
   var ptsLine=(s.ptsNet>=0?'+':'')+fmtN(s.ptsNet)+' pts acumulados';
-  if(s.ajuste) ptsLine+=' · base de '+fmtR(s.ajuste.saldo)+' ajustada pelo gestor após o pregão de '+fmtDate(s.ajuste.data_ref);
+  if(s.ajuste) ptsLine+=s.ajBase?' · capital inicial calculado para fechar em '+fmtR(s.ajuste.saldo)+' no pregão de '+fmtDate(s.ajuste.data_ref):' · inclui ajuste de conciliação de '+(s.ajDelta>=0?'+':'')+fmtR(s.ajDelta)+' em '+fmtDate(s.ajuste.data_ref);
   setText('saldo-pts-line',ptsLine);
-  var apEl=$id('saldo-aporte'); if(apEl&&apEl.previousElementSibling) apEl.previousElementSibling.textContent=s.ajuste?'Capital base':'Aporte Total';
+  var apEl=$id('saldo-aporte'); if(apEl&&apEl.previousElementSibling) apEl.previousElementSibling.textContent=(s.ajuste&&s.ajBase)?'Capital inicial (calc.)':'Aporte Total';
   setText('saldo-aporte',fmtR(s.capitalLiquido));
   var resEl=$id('saldo-result');
   if(resEl){resEl.textContent=(s.resultadoOps>=0?'+':'')+fmtR(s.resultadoOps);resEl.className='saldo-stat-val '+(s.resultadoOps>0?'cg':s.resultadoOps<0?'cs':'cm');}
@@ -8692,6 +8691,16 @@ function capajLoad(uid,acct,cb,force){
     CAPAJ.loaded[k]=true; if(cb) cb();
   });
 }
+// Diferença entre o capital real informado e o que o sistema tinha calculado até a data do ajuste (aportes + resultado, nota onde há).
+// Com aportes registrados, a diferença é lançada na data do ajuste. Sem aportes, vira o capital inicial calculado.
+function capajCalc(uid,ops,aportes,aj){
+  var nd=NOTAS_DIA[uid]||{}, res={}, resAt=0, movAt=0;
+  (ops||[]).forEach(function(o){ res[o.date]=(res[o.date]||0)+(o.tipo==='GAIN'?(o.val||0):-(o.val||0)); });
+  Object.keys(nd).forEach(function(d){ if(d<=today()&&res[d]===undefined) res[d]=0; });
+  Object.keys(res).forEach(function(d){ if(d<=aj.data_ref){ var n=nd[d]; resAt+=n?(NOTA_EOD_IRRF?n.liquido_nota:n.liquido):res[d]; } });
+  (aportes||[]).forEach(function(a){ if(a.date<=aj.data_ref) movAt+=a.tipo==='aporte'?a.val:-a.val; });
+  return {delta:aj.saldo-(movAt+resAt),comoBase:!(aportes&&aportes.length)};
+}
 function capajActive(uid,acct){ var L=CAPAJ.rows[capajKey(uid,acct)]||[]; return L.length?L[0]:null; }
 function capRole(){ return getRole(); }
 function capLoadDeposits(uid,acct,cb){
@@ -8729,24 +8738,31 @@ function capCollect(cb){
 }
 function capBuild(D){
   var nd=(D.acct==='real'&&NOTAS_DIA[D.uid])||{}, p=D.p, ini=p?(p.data_inicio||''):'';
-  var aj=(!p&&D.aj)?D.aj:null, cut=aj?aj.data_ref:'';
+  var aj=(!p&&D.aj)?D.aj:null, cut='';
   var res={}, mov={}, dias={};
   D.ops.forEach(function(o){ if(ini&&o.date<ini) return; if(cut&&o.date<=cut) return; res[o.date]=(res[o.date]||0)+(o.tipo==='GAIN'?(o.val||0):-(o.val||0)); dias[o.date]=1; });
   if(p){ D.saques.forEach(function(x){ if(x.status!=='aprovado') return; var d=m2SaqueDate(x); if(!d||d<ini) return; mov[d]=(mov[d]||0)-(parseFloat(x.valor)||0); dias[d]=1; }); }
   else { D.aportes.forEach(function(a){ if(cut&&a.date<=cut) return; mov[a.date]=(mov[a.date]||0)+(a.tipo==='aporte'?a.val:-a.val); dias[a.date]=1; }); }
   Object.keys(nd).forEach(function(d){ if(ini&&d<ini) return; if(cut&&d<=cut) return; if(d>today()) return; dias[d]=1; });
-  var base=p?(parseFloat(p.capital_inicial)||0):(aj?aj.saldo:0), cap=base, pts=[], somaRes=0, pico=base, nNota=0, nOp=0;
+  var base=p?(parseFloat(p.capital_inicial)||0):0, adjm={}, comoBase=false, delta=0;
+  if(aj){
+    // capital que o sistema tinha calculado até a data do ajuste → diferença para o capital real informado
+    var pre=0; Object.keys(dias).sort().forEach(function(d){ if(d>aj.data_ref) return; var n=nd[d], r=n?(NOTA_EOD_IRRF?n.liquido_nota:n.liquido):(res[d]||0); pre+=r+(mov[d]||0); });
+    delta=aj.saldo-pre;
+    if(!D.aportes.length){ base=delta; comoBase=true; } else if(aj.data_ref<=today()){ adjm[aj.data_ref]=delta; dias[aj.data_ref]=1; }
+  }
+  var cap=base, pts=[], somaRes=0, pico=base, nNota=0, nOp=0;
   Object.keys(dias).sort().forEach(function(d){
     var n=nd[d], r=n?(NOTA_EOD_IRRF?n.liquido_nota:n.liquido):(res[d]||0);
-    cap+=r+(mov[d]||0); somaRes+=r; if(cap>pico) pico=cap;
+    cap+=r+(mov[d]||0)+(adjm[d]||0); somaRes+=r; if(cap>pico) pico=cap;
     var temOp=res[d]!==undefined||!!n; if(temOp) nOp++; if(n) nNota++;
-    pts.push({d:d,res:r,nota:!!n,nrs:n?n.nrs:[],mov:mov[d]||0,cap:cap,op:temOp});
+    pts.push({d:d,res:r,nota:!!n,nrs:n?n.nrs:[],mov:mov[d]||0,adj:adjm[d]||0,cap:cap,op:temOp});
   });
   var modo=p?'metodo2':(aj?'ajustado':(D.aportes.length?'aporte':'resultado'));
   // Drawdown de fechamento sobre o RESULTADO acumulado: aporte, retirada e saque não contam como ganho nem perda
   var eqs=[], eq=0, peak=0, peakDate=ini||cut||null, peakIdx=-1, cm=0, dd={max:0,maxPct:0,maxPico:null,maxVale:null,maxRecup:null,maxPicoVal:0,maxIdx:-1};
   pts.forEach(function(x,i){
-    eq+=x.res; cm+=x.mov; eqs.push(eq);
+    eq+=x.res; cm+=x.mov+(x.adj||0); eqs.push(eq);
     if(eq>peak){ peak=eq; peakDate=x.d; peakIdx=i; }
     x.dd=peak-eq; var capPk=base+cm+peak; x.ddPct=capPk>0?x.dd/capPk*100:0;
     if(x.dd>dd.max+0.004){ dd.max=x.dd; dd.maxPct=x.ddPct; dd.maxPico=peakDate; dd.maxVale=x.d; dd.maxPicoVal=peak; dd.maxIdx=i; }
@@ -8763,10 +8779,10 @@ function capBuild(D){
     cdi={pts:arr,fim:cdiFim,ref:ref,src:cdiSrc(),ate:CDI.ate};
     if(ref>0){ cdi.resPct=(cap-ref)/ref*100; cdi.cdiPct=(cdiFim-ref)/ref*100; cdi.pp=cdi.resPct-cdi.cdiPct; cdi.exc=cap-cdiFim; }
   }
-  return {pts:pts,base:base,cap:cap,res:somaRes,pico:pico,dias:nOp,diasNota:nNota,modo:modo,inicio:ini||cut||null,aj:aj,dd:dd,cdi:cdi};
+  return {pts:pts,base:base,cap:cap,res:somaRes+((aj&&!comoBase&&aj.data_ref<=today())?delta:0),pico:pico,dias:nOp,diasNota:nNota,modo:modo,inicio:ini||(comoBase&&pts.length?pts[0].d:null),aj:aj,dd:dd,cdi:cdi,comoBase:comoBase,delta:delta};
 }
 function capSvg(S){
-  var ab=(S.modo==='metodo2'||S.modo==='ajustado');
+  var ab=(S.modo==='metodo2'||!!S.comoBase);
   var pts=S.pts.slice(); if(ab&&S.inicio) pts.unshift({d:S.inicio,res:0,nota:true,mov:0,cap:S.base,abertura:true});
   if(!pts.length) return '';
   var W=920,H=300,mL=64,mR=16,mT=16,mB=34, n=pts.length;
@@ -8776,7 +8792,7 @@ function capSvg(S){
   var X=function(i){return mL+(n===1?(W-mL-mR)/2:i*(W-mL-mR)/(n-1));}, Y=function(v){return mT+(mx-v)*(H-mT-mB)/(mx-mn);};
   var h='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block" role="img" aria-label="Evolução do capital">';
   for(var g=0;g<=4;g++){ var v=mn+(mx-mn)*g/4, y=Y(v); h+='<line x1="'+mL+'" x2="'+(W-mR)+'" y1="'+y+'" y2="'+y+'" stroke="var(--b1)" stroke-width="1"/><text x="'+(mL-8)+'" y="'+(y+4)+'" text-anchor="end" font-size="10" fill="var(--tx3)" font-family="var(--mono)">'+Math.round(v).toLocaleString('pt-BR')+'</text>'; }
-  if(ab){ var yb=Y(S.base); h+='<line x1="'+mL+'" x2="'+(W-mR)+'" y1="'+yb+'" y2="'+yb+'" stroke="var(--tx3)" stroke-width="1" stroke-dasharray="4 4"/><text x="'+(W-mR)+'" y="'+(yb-5)+'" text-anchor="end" font-size="10" fill="var(--tx3)" font-family="var(--mono)">'+(S.modo==='ajustado'?'saldo base':'capital inicial')+'</text>'; }
+  if(ab){ var yb=Y(S.base); h+='<line x1="'+mL+'" x2="'+(W-mR)+'" y1="'+yb+'" y2="'+yb+'" stroke="var(--tx3)" stroke-width="1" stroke-dasharray="4 4"/><text x="'+(W-mR)+'" y="'+(yb-5)+'" text-anchor="end" font-size="10" fill="var(--tx3)" font-family="var(--mono)">'+(S.modo==='ajustado'?'capital inicial (calc.)':'capital inicial')+'</text>'; }
   var line=pts.map(function(x,i){return (i?'L':'M')+X(i).toFixed(1)+' '+Y(x.cap).toFixed(1);}).join(' ');
   var ref=ab?Y(S.base):Y(mn);
   h+='<path d="'+line+' L'+X(n-1).toFixed(1)+' '+ref.toFixed(1)+' L'+X(0).toFixed(1)+' '+ref.toFixed(1)+' Z" fill="var(--teal)" opacity=".10"/>';
@@ -8785,10 +8801,10 @@ function capSvg(S){
   var step=Math.max(1,Math.ceil(n/7));
   pts.forEach(function(x,i){
     var cx=X(i).toFixed(1), cy=Y(x.cap).toFixed(1);
-    var tip=fmtDate(x.d)+' · capital '+fmtR(x.cap)+(x.abertura?(S.modo==='ajustado'?' (saldo base ajustado)':' (capital inicial)'):' · dia '+(x.res>=0?'+':'')+fmtR(x.res)+(x.nota?' · nota '+x.nrs.join(','):' · estimado (bruto do Profit)'))+(x.mov?' · '+(x.mov>0?'aporte ':'saque/retirada ')+fmtR(Math.abs(x.mov)):'');
-    if(n<=60||i===n-1||x.mov) h+='<circle cx="'+cx+'" cy="'+cy+'" r="'+(n>60?3:3.6)+'" fill="'+(x.nota?'var(--teal)':'var(--bg)')+'" stroke="var(--teal)" stroke-width="1.6"><title>'+esc(tip)+'</title></circle>';
+    var tip=fmtDate(x.d)+' · capital '+fmtR(x.cap)+(x.abertura?(S.modo==='ajustado'?' (capital inicial calculado)':' (capital inicial)'):' · dia '+(x.res>=0?'+':'')+fmtR(x.res)+(x.nota?' · nota '+x.nrs.join(','):' · estimado (bruto do Profit)'))+(x.mov?' · '+(x.mov>0?'aporte ':'saque/retirada ')+fmtR(Math.abs(x.mov)):'')+(x.adj?' · ajuste de conciliação '+(x.adj>0?'+':'')+fmtR(x.adj):'');
+    if(n<=60||i===n-1||x.mov||x.adj) h+='<circle cx="'+cx+'" cy="'+cy+'" r="'+(n>60?3:3.6)+'" fill="'+(x.nota?'var(--teal)':'var(--bg)')+'" stroke="var(--teal)" stroke-width="1.6"><title>'+esc(tip)+'</title></circle>';
     else h+='<circle cx="'+cx+'" cy="'+cy+'" r="6" fill="transparent"><title>'+esc(tip)+'</title></circle>';
-    if(x.mov) h+='<path d="M'+cx+' '+(H-mB+2)+' l5 7 l-5 7 l-5 -7 z" fill="'+(x.mov>0?'var(--gain)':'var(--warn)')+'"><title>'+esc(tip)+'</title></path>';
+    if(x.mov||x.adj) h+='<path d="M'+cx+' '+(H-mB+2)+' l5 7 l-5 7 l-5 -7 z" fill="'+(x.adj&&!x.mov?'var(--warn)':(x.mov>0?'var(--gain)':'var(--warn)'))+'"><title>'+esc(tip)+'</title></path>';
     if(i%step===0||i===n-1) h+='<text x="'+cx+'" y="'+(H-6)+'" text-anchor="'+(i===0?'start':i===n-1?'end':'middle')+'" font-size="10" fill="var(--tx3)" font-family="var(--mono)">'+x.d.slice(8)+'/'+x.d.slice(5,7)+'</text>';
   });
   return h+'</svg>';
@@ -8822,7 +8838,7 @@ function capCdiBar(S){
     (src!=='bcb'?'<input type="text" id="cap-cdi-man" placeholder="CDI % a.a." value="'+(cdiManual()||'')+'" style="width:90px;font-family:var(--mono);font-size:.7rem"><button class="btn btn-sm" onclick="capCdiSalvar()">Salvar</button>':'')+'</div>';
 }
 function capDdSvg(S){
-  var ab=(S.modo==='metodo2'||S.modo==='ajustado');
+  var ab=(S.modo==='metodo2'||!!S.comoBase);
   var pts=S.pts.map(function(x){return {d:x.d,dd:x.dd||0,pct:x.ddPct||0};}); if(ab&&S.inicio) pts.unshift({d:S.inicio,dd:0,pct:0});
   if(!pts.length) return '';
   var W=920,H=150,mL=64,mR=16,mT=12,mB=26,n=pts.length, mx=Math.max.apply(null,pts.map(function(x){return x.dd;})); if(mx<1) mx=1;
@@ -8843,24 +8859,24 @@ function capDraw(D){
   var S=capBuild(D), box=$id('cap-body'); if(!box) return;
   var rp=S.res>=0?'var(--gain)':'var(--stop)';
   var titulo=S.modo==='resultado'?'Resultado acumulado':'Capital atual';
-  var ajInfo=(S.modo==='ajustado'&&S.aj)?'<div style="font-family:var(--mono);font-size:.68rem;color:var(--tx2);margin-bottom:.8rem;padding:.5rem .7rem;border:1px solid var(--b1);border-radius:var(--r);background:var(--s3)">Base ajustada pelo gestor: <b>'+fmtR(S.aj.saldo)+'</b> após o pregão de '+fmtDate(S.aj.data_ref)+(S.aj.motivo?' · '+esc(S.aj.motivo):'')+'. Daí em diante o capital segue pelas notas de corretagem.</div>':'';
+  var ajInfo=(S.modo==='ajustado'&&S.aj)?'<div style="font-family:var(--mono);font-size:.68rem;color:var(--tx2);margin-bottom:.8rem;padding:.5rem .7rem;border:1px solid var(--b1);border-radius:var(--r);background:var(--s3)">Capital real informado pelo gestor: <b>'+fmtR(S.aj.saldo)+'</b> após o pregão de '+fmtDate(S.aj.data_ref)+(S.aj.motivo?' · '+esc(S.aj.motivo):'')+'. '+(S.comoBase?'Sem aportes registrados: o capital inicial foi calculado em <b>'+fmtR(S.base)+'</b> para fechar nesse valor.':'O sistema tinha calculado '+fmtR(S.aj.saldo-S.delta)+' até essa data; a diferença de <b>'+(S.delta>=0?'+':'')+fmtR(S.delta)+'</b> entra como ajuste de conciliação. O histórico anterior foi mantido.')+'</div>':'';
   var h='<div class="kgrid" style="margin-bottom:1rem">'+
     '<div class="kcard kt"><div class="klbl">'+titulo+'</div><div class="kval" style="font-size:1.05rem">'+fmtR(S.cap)+'</div><div class="ksub">'+(S.pts.length?'em '+fmtDate(S.pts[S.pts.length-1].d):'sem movimento')+'</div></div>'+
     '<div class="kcard '+(S.res>=0?'kg':'ks')+'"><div class="klbl">Resultado acumulado</div><div class="kval" style="font-size:1.05rem;color:'+rp+'">'+(S.res>=0?'+':'')+fmtR(S.res)+'</div><div class="ksub">líquido onde há nota</div></div>'+
     (S.modo==='metodo2'?'<div class="kcard ka"><div class="klbl">Capital inicial</div><div class="kval" style="font-size:1.05rem">'+fmtR(S.base)+'</div><div class="ksub">desde '+fmtDate(S.inicio)+'</div></div>':'')+
-    (S.modo==='ajustado'?'<div class="kcard ka"><div class="klbl">Saldo base (ajustado)</div><div class="kval" style="font-size:1.05rem">'+fmtR(S.base)+'</div><div class="ksub">após o pregão de '+fmtDate(S.inicio)+'</div></div>':'')+
+    (S.modo==='ajustado'?(S.comoBase?'<div class="kcard ka"><div class="klbl">Capital inicial (calc.)</div><div class="kval" style="font-size:1.05rem">'+fmtR(S.base)+'</div><div class="ksub">fecha em '+fmtR(S.aj.saldo)+' no pregão de '+fmtDate(S.aj.data_ref)+'</div></div>':'<div class="kcard ka"><div class="klbl">Ajuste de conciliação</div><div class="kval" style="font-size:1.05rem;color:'+(S.delta>=0?'var(--gain)':'var(--stop)')+'">'+(S.delta>=0?'+':'')+fmtR(S.delta)+'</div><div class="ksub">lançado no pregão de '+fmtDate(S.aj.data_ref)+'</div></div>'):'')+
     '<div class="kcard kp"><div class="klbl">Maior capital</div><div class="kval" style="font-size:1.05rem">'+fmtR(S.pico)+'</div><div class="ksub">pico do período</div></div>'+
     capDdKpis(S)+capCdiKpis(S)+capM2Kpi(D)+
     '<div class="kcard kw"><div class="klbl">Dias operados</div><div class="kval" style="font-size:1.05rem">'+S.dias+'</div><div class="ksub">'+S.diasNota+' com nota · '+(S.dias-S.diasNota)+' estimado(s)</div></div></div>';
   h=ajInfo+capCdiBar(S)+h;
-  if(!S.pts.length){ box.innerHTML=h+'<div style="font-family:var(--mono);font-size:.74rem;color:var(--tx3);padding:1rem">'+(S.modo==='ajustado'?'Nenhuma operação depois de '+fmtDate(S.inicio)+'.':'Nenhuma operação nesta conta ainda.')+'</div>'; return; }
+  if(!S.pts.length){ box.innerHTML=h+'<div style="font-family:var(--mono);font-size:.74rem;color:var(--tx3);padding:1rem">'+'Nenhuma operação nesta conta ainda.'+'</div>'; return; }
   if(S.modo==='resultado') h+='<div style="font-family:var(--mono);font-size:.68rem;color:var(--warn);margin-bottom:.6rem">Sem aporte registrado nesta conta: a curva mostra o resultado acumulado a partir de zero. Registre o aporte em Hoje → Gerenciar aportes para ver o capital.</div>';
   h+='<div class="sec" style="margin-bottom:1rem"><div class="sec-title">Capital de fechamento por dia</div>'+capSvg(S)+
-     '<div style="font-family:var(--mono);font-size:.64rem;color:var(--tx3);margin-top:.4rem">● dia com nota de corretagem (líquido real) &nbsp; ○ dia estimado (bruto do Profit, antes de custos) &nbsp; ◆ '+(S.modo==='metodo2'?'saque aprovado':'aporte / retirada')+(S.cdi?' &nbsp; ┄ capital a 100% do CDI':'')+'</div></div>'+
+     '<div style="font-family:var(--mono);font-size:.64rem;color:var(--tx3);margin-top:.4rem">● dia com nota de corretagem (líquido real) &nbsp; ○ dia estimado (bruto do Profit, antes de custos) &nbsp; ◆ '+(S.modo==='metodo2'?'saque aprovado':'aporte / retirada'+(S.modo==='ajustado'&&!S.comoBase?' / ajuste de conciliação':''))+(S.cdi?' &nbsp; ┄ capital a 100% do CDI':'')+'</div></div>'+
      '<div class="sec" style="margin-bottom:1rem"><div class="sec-title">Drawdown (queda desde o pico do resultado)</div>'+capDdSvg(S)+'<div style="font-family:var(--mono);font-size:.64rem;color:var(--tx3);margin-top:.4rem">Medido no fechamento de cada dia, sobre o resultado acumulado (aportes, retiradas e saques não contam). Não captura a queda durante o pregão.</div></div>';
-  h+='<div class="sec"><div class="sec-title">Dia a dia</div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-family:var(--mono);font-size:.72rem"><tr style="color:var(--tx2);text-align:left"><th style="padding:.35rem">Data</th><th style="text-align:right;padding:.35rem">Resultado do dia</th><th style="padding:.35rem .35rem .35rem 1.2rem">Origem</th><th style="text-align:right;padding:.35rem">'+(S.modo==='metodo2'?'Saque':'Aporte / retirada')+'</th><th style="text-align:right;padding:.35rem">Drawdown</th><th style="text-align:right;padding:.35rem">Capital</th></tr>';
+  h+='<div class="sec"><div class="sec-title">Dia a dia</div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-family:var(--mono);font-size:.72rem"><tr style="color:var(--tx2);text-align:left"><th style="padding:.35rem">Data</th><th style="text-align:right;padding:.35rem">Resultado do dia</th><th style="padding:.35rem .35rem .35rem 1.2rem">Origem</th><th style="text-align:right;padding:.35rem">'+(S.modo==='metodo2'?'Saque':(S.modo==='ajustado'&&!S.comoBase?'Aporte / ajuste':'Aporte / retirada'))+'</th><th style="text-align:right;padding:.35rem">Drawdown</th><th style="text-align:right;padding:.35rem">Capital</th></tr>';
   S.pts.slice().reverse().forEach(function(x){
-    h+='<tr style="border-top:1px solid var(--b1)"><td style="padding:.3rem .35rem">'+fmtDate(x.d)+'</td><td style="text-align:right;color:'+(x.res>=0?'var(--gain)':'var(--stop)')+'">'+(x.res>=0?'+':'')+fmtR(x.res)+'</td><td style="padding-left:1.2rem;color:'+(x.nota?'var(--teal)':'var(--warn)')+'">'+(x.nota?'Nota '+esc(x.nrs.join(', ')):'Estimado')+'</td><td style="text-align:right">'+(x.mov?(x.mov>0?'+':'')+fmtR(x.mov):'—')+'</td><td style="text-align:right;color:'+(x.dd>0?'var(--stop)':'var(--tx3)')+'">'+(x.dd>0?'-'+fmtR(x.dd):'—')+'</td><td style="text-align:right;font-weight:700">'+fmtR(x.cap)+'</td></tr>';
+    h+='<tr style="border-top:1px solid var(--b1)"><td style="padding:.3rem .35rem">'+fmtDate(x.d)+'</td><td style="text-align:right;color:'+(x.res>=0?'var(--gain)':'var(--stop)')+'">'+(x.res>=0?'+':'')+fmtR(x.res)+'</td><td style="padding-left:1.2rem;color:'+(x.nota?'var(--teal)':'var(--warn)')+'">'+(x.nota?'Nota '+esc(x.nrs.join(', ')):'Estimado')+'</td><td style="text-align:right">'+((x.mov||x.adj)?(x.mov?(x.mov>0?'+':'')+fmtR(x.mov):'')+(x.adj?'<div style="color:var(--warn)">ajuste '+(x.adj>0?'+':'')+fmtR(x.adj)+'</div>':''):'—')+'</td><td style="text-align:right;color:'+(x.dd>0?'var(--stop)':'var(--tx3)')+'">'+(x.dd>0?'-'+fmtR(x.dd):'—')+'</td><td style="text-align:right;font-weight:700">'+fmtR(x.cap)+'</td></tr>';
   });
   box.innerHTML=h+'</table></div></div>';
 }
@@ -8871,7 +8887,7 @@ function capajBox(){
   capajLoad(CAP.uid,'real',function(){
     var L=CAPAJ.rows[capajKey(CAP.uid,'real')]||[], ativo=L.length?L[0]:null;
     var h='<div class="sec" style="margin-bottom:1rem"><div class="sec-title">⚙ Ajuste de capital — conta real de '+esc(prof.name||prof.id)+'</div>'+
-      '<div style="font-family:var(--mono);font-size:.68rem;color:var(--tx2);margin-bottom:.7rem;line-height:1.5">Informe o capital real do operador <b>depois do pregão</b> da data escolhida (saldo da corretora, sem valores que não são dele e já contando o que ainda vai liquidar). Os dias anteriores continuam no histórico, mas deixam de somar. Dali em diante o capital segue pelas notas importadas. Vale o ajuste de data mais recente.</div>'+
+      '<div style="font-family:var(--mono);font-size:.68rem;color:var(--tx2);margin-bottom:.7rem;line-height:1.5">Informe o capital real do operador <b>depois do pregão</b> da data escolhida (saldo da corretora, sem valores que não são dele e já contando o que ainda vai liquidar). O sistema compara com o que calculou até essa data e lança a diferença como ajuste de conciliação, mantendo todo o histórico. Dali em diante o capital segue pelas notas importadas. Vale o ajuste de data mais recente: para corrigir, exclua o atual e salve outro.</div>'+
       '<div class="frow"><div class="fg" style="width:160px"><label>Pregão de referência</label><input type="date" id="cap-aj-data" value="'+notaPrevBizDay()+'"></div>'+
       '<div class="fg" style="flex:1"><label>Capital real R$</label><input type="number" id="cap-aj-saldo" step="0.01" placeholder="ex: 8540.85"></div>'+
       '<div class="fg" style="flex:2"><label>Motivo (opcional)</label><input type="text" id="cap-aj-motivo" placeholder="ex: conciliação com o extrato XP"></div>'+
@@ -8939,7 +8955,7 @@ function capRender2(){
   if(box&&!box.innerHTML) box.innerHTML='<div style="font-family:var(--mono);font-size:.74rem;color:var(--tx3);padding:1rem">Carregando…</div>';
   notasEnsure(function(){ capCollect(function(D){
     var first=null; (D.ops||[]).concat(D.aportes||[]).forEach(function(o){ if(!first||o.date<first) first=o.date; });
-    var from=(D.p&&D.p.data_inicio)||(D.aj&&D.aj.data_ref)||first||today();
+    var from=(D.p&&D.p.data_inicio)||((first&&D.aj&&D.aj.data_ref>first)?first:((D.aj&&D.aj.data_ref)||first))||today();
     cdiEnsure(from,function(){ capDraw(D); });
   }); });
 }
