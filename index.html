@@ -8521,7 +8521,12 @@ function notasStatus(msg,err){ var el=$id('notas-status'); if(!el) return; el.st
 function renderNotas(){
   if(getRole()!=='gestor') return;
   notasEnsure(null,true);
-  supabase.from('profiles').select('id,name,role,active').order('name').then(function(r){ NOTAS_ST.profiles=((r&&r.data)||[]).filter(function(p){return p.active!==false;}); notasRenderPreview(); });
+  supabase.from('profiles').select('id,name,role,active').order('name').then(function(r){
+    NOTAS_ST.profiles=((r&&r.data)||[]).filter(function(p){return p.active!==false;});
+    if(r&&r.error) toast('Não consegui carregar a lista de operadores: '+r.error.message,'s');
+    // a lista de notas e as contas podem chegar antes dos nomes: redesenha tudo quando os nomes chegam
+    notasRenderPreview(); notasRenderContas(); if(NOTAS_ST.lista&&NOTAS_ST.lista.length) notasRenderLista();
+  });
   supabase.from('notas_contas').select('*').then(function(r){ NOTAS_ST.contas={}; ((r&&r.data)||[]).forEach(function(c){ NOTAS_ST.contas[c.cod_cliente]=c; }); notasRenderPreview(); notasRenderContas(); });
   notasLoadLista(); notasLoadPend();
 }
@@ -8532,7 +8537,7 @@ function notasLoadLista(){
     NOTAS_ST.lista=(r&&r.data)||[]; notasRenderLista();
   });
 }
-function notasNome(id){ var n='—'; NOTAS_ST.profiles.forEach(function(p){ if(p.id===id) n=p.name; }); return n; }
+function notasNome(id){ var n='—'; NOTAS_ST.profiles.concat(typeof gestorProfiles!=='undefined'?gestorProfiles:[]).forEach(function(p){ if(p.id===id&&n==='—') n=p.name||p.id; }); return n; }
 function notasRenderLista(){
   var L=NOTAS_ST.lista;
   if(!L.length){ $id('notas-lista').innerHTML='<div style="font-family:var(--mono);font-size:.72rem;color:var(--tx3);padding:.5rem">Nenhuma nota importada ainda.</div>'; return; }
