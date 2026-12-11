@@ -8938,6 +8938,68 @@ function capajExcluir(id){
   });
 }
 function capSetAcct(a){ CAP.acct=a; CAP.userAcct=true; renderCapital(); }
+// ── Mesa (total): só gestor. Soma os operadores Método 1 (role 'trader'), conta REAL; fora: Método 2, simulador, gestor e demais perfis.
+function capMesaProfiles(cb){
+  var done=function(L){ cb((L||[]).filter(function(p){ return p.role==='trader'&&p.id!==currentUser.id; })); };
+  if(gestorProfiles.length) done(gestorProfiles);
+  else if(supabase) supabase.from('profiles').select('*').order('name').then(function(r){ gestorProfiles=(r&&r.data)||[]; done(gestorProfiles); });
+  else done([]);
+}
+function capMesaCalc(rows){
+  // rows: [{p:profile, S:capBuild|null, why:''}]
+  var t={cap:0,res:0,resAp:0,aport:0,n:0,incl:[],excl:[],datas:[]};
+  rows.forEach(function(x){
+    var nome=x.p.name||x.p.id;
+    if(!x.S){ t.excl.push({nome:nome,why:x.why}); return; }
+    var S=x.S, last=S.pts.length?S.pts[S.pts.length-1].d:null;
+    if(!S.pts.length){ t.excl.push({nome:nome,why:'sem operações na conta real'}); return; }
+    if(S.modo==='resultado'){ t.res+=S.res; t.n++; t.incl.push({nome:nome,soRes:true}); t.excl.push({nome:nome,why:'sem aporte registrado: o resultado entra no total, o capital não',parcial:true}); if(last) t.datas.push(last); return; }
+    t.cap+=S.cap; t.res+=S.res; t.resAp+=S.res; t.aport+=(S.cap-S.res); t.n++; t.incl.push({nome:nome}); if(last) t.datas.push(last);
+  });
+  t.datas.sort();
+  return t;
+}
+function capMesaRender(){
+  var box=$id('cap-body'); if(!box) return;
+  var tok=CAP.mesaTok=(CAP.mesaTok||0)+1;
+  box.innerHTML='<div style="font-family:var(--mono);font-size:.8rem;color:var(--tx3);padding:1rem">Somando os operadores do Método 1…</div>';
+  capMesaProfiles(function(profs){
+    notasEnsure(function(){
+      var rows=[], i=0, orig={uid:CAP.uid,acct:CAP.acct};
+      (function next(){
+        if(tok!==CAP.mesaTok) return;
+        if(i>=profs.length){ CAP.uid=orig.uid; CAP.acct=orig.acct; capMesaDraw(box,rows,orig.acct); return; }
+        var p=profs[i++]; CAP.uid=p.id; CAP.acct='real';
+        capCollect(function(D){
+          CAP.uid=orig.uid; CAP.acct=orig.acct;
+          if(tok!==CAP.mesaTok) return;
+          if(D.p) rows.push({p:p,S:null,why:'está no Método 2'}); else rows.push({p:p,S:capBuild(D)});
+          next();
+        });
+        CAP.uid=orig.uid; CAP.acct=orig.acct;
+      })();
+    });
+  });
+}
+function capMesaDraw(box,rows,acct){
+  var t=capMesaCalc(rows);
+  var rp=t.res>=0?'var(--gain)':'var(--stop)', ret=t.aport>0?t.resAp/t.aport*100:null;
+  var h='';
+  if(acct==='demo') h+='<div style="font-family:var(--mono);font-size:.74rem;color:var(--warn);margin-bottom:.8rem">O total da mesa considera só a conta REAL. O simulador nunca entra na soma.</div>';
+  if(!t.n){ box.innerHTML=h+'<div style="font-family:var(--mono);font-size:.8rem;color:var(--tx3);padding:1rem">Nenhum operador do Método 1 com operações na conta real.</div>'; return; }
+  var nomes=t.incl.map(function(x){ return esc(x.nome); }).join(', ');
+  var de=t.datas.length?t.datas[0]:null, ate=t.datas.length?t.datas[t.datas.length-1]:null;
+  h+='<div style="font-family:var(--mono);font-size:.74rem;color:var(--tx2);margin-bottom:.8rem;padding:.5rem .7rem;border:1px solid var(--b1);border-radius:var(--r);background:var(--s3);line-height:1.55">'+
+     '<b>Mesa (total)</b> — soma da conta real de '+t.n+' operador(es) do Método 1: '+nomes+'. Fora da soma: simulador, Método 2 (PM Invest), gestor e demais perfis. Cada operador entra na posição do seu último pregão'+
+     (de&&ate&&de!==ate?' (de '+fmtDate(de)+' a '+fmtDate(ate)+')':(ate?' ('+fmtDate(ate)+')':''))+'; operador com nota ainda não importada fica atrás dos demais.</div>';
+  t.excl.forEach(function(x){ h+='<div style="font-family:var(--mono);font-size:.74rem;color:var(--warn);margin-bottom:.5rem">'+(x.parcial?'⚠ ':'✕ ')+esc(x.nome)+': '+esc(x.why)+'.</div>'; });
+  h+='<div class="kgrid" style="margin-bottom:1rem">'+
+    '<div class="kcard kt"><div class="klbl">Capital total da mesa</div><div class="kval" style="font-size:1.05rem">'+fmtR(t.cap)+'</div><div class="ksub">soma dos capitais atuais</div></div>'+
+    '<div class="kcard '+(t.res>=0?'kg':'ks')+'"><div class="klbl">Resultado acumulado</div><div class="kval" style="font-size:1.05rem;color:'+rp+'">'+(t.res>=0?'+':'')+fmtR(t.res)+'</div><div class="ksub">líquido onde há nota'+(ret===null?'':' · '+capPct(ret)+' sobre o aportado (quem tem aporte)')+'</div></div>'+
+    '<div class="kcard ka"><div class="klbl">Capital aportado</div><div class="kval" style="font-size:1.05rem">'+fmtR(t.aport)+'</div><div class="ksub">aportes líquidos de retiradas, com ajustes de conciliação</div></div>'+
+    '<div class="kcard kw"><div class="klbl">Operadores somados</div><div class="kval" style="font-size:1.05rem">'+t.n+'</div><div class="ksub">Método 1 · conta real</div></div></div>';
+  box.innerHTML=h;
+}
 function capPersonChange(){ var s=$id('cap-person-sel'); CAP.uid=(s&&s.value)||null; renderCapital(); }
 function renderCapital(){
   if(capRole()==='metodo2'&&!CAP.userAcct){
@@ -8956,7 +9018,7 @@ function capRender2(){
     else {
       wrap.style.display='flex';
       var fill=function(profiles){
-        var sel=$id('cap-person-sel'); if(!sel) return; var h='<option value="">— Selecione um operador —</option>';
+        var sel=$id('cap-person-sel'); if(!sel) return; var h='<option value="">— Selecione um operador —</option><option value="__mesa">▣ Mesa (total) — Método 1, conta real</option>';
         profiles.forEach(function(p){ if(p.id===currentUser.id) return; h+='<option value="'+p.id+'">'+esc(p.name||p.id)+' ('+esc(p.role||'')+')</option>'; });
         sel.innerHTML=h; sel.value=CAP.uid||'';
       };
@@ -8965,6 +9027,7 @@ function capRender2(){
   }
   var box=$id('cap-body');
   capajBox();
+  if(capRole()==='gestor'&&CAP.uid==='__mesa'){ capMesaRender(); return; }
   if(capRole()==='gestor'&&!CAP.uid){ if(box) box.innerHTML='<div style="font-family:var(--mono);font-size:.8rem;color:var(--tx3);padding:1rem">Selecione um operador no topo para ver a evolução do capital dele.</div>'; return; }
   if(box&&!box.innerHTML) box.innerHTML='<div style="font-family:var(--mono);font-size:.8rem;color:var(--tx3);padding:1rem">Carregando…</div>';
   notasEnsure(function(){ capCollect(function(D){
