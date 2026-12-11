@@ -8658,11 +8658,13 @@ var CAP={uid:null,acct:null,dep:{}};
 var CAPAJ={rows:{},loaded:{},asked:{}};
 // CDI (benchmark, só para o gestor): série diária do Banco Central (SGS 12). Se a busca falhar, usa a taxa anual manual (252 dias úteis).
 var CDI={daily:{},from:null,fetched:false,failAt:0,err:'',ate:''};
+// Quem vê o CDI: gestor (comparativo completo) e operador do Método 1 (role 'trader': só a referência, em cor neutra, sem diferença em R$/p.p.). Método 2 e demais perfis: não.
+function capCdiMode(){ var r=capRole(); return r==='gestor'?'full':(r==='trader'?'neutro':''); }
 function cdiManual(){ var v=parseFloat(String(localStorage.getItem('dt_cdi_manual')||'').replace(',','.')); return isFinite(v)&&v>0?v:0; }
 function cdiSrc(){ return Object.keys(CDI.daily).length?'bcb':(cdiManual()?'manual':'none'); }
 function cdiFmtBR(iso){ return iso.slice(8)+'/'+iso.slice(5,7)+'/'+iso.slice(0,4); }
 function cdiEnsure(from,cb){
-  if(capRole()!=='gestor'||!from||typeof fetch!=='function'){ cb(); return; }
+  if(!capCdiMode()||!from||typeof fetch!=='function'){ cb(); return; }
   if(CDI.fetched&&CDI.from&&CDI.from<=from&&(Object.keys(CDI.daily).length||Date.now()-CDI.failAt<300000)){ cb(); return; }
   var url='https://api.bcb.gov.br/dados/serie/bcdata.sgs.12/dados?formato=json&dataInicial='+cdiFmtBR(from)+'&dataFinal='+cdiFmtBR(today());
   var done=false, fin=function(){ if(done) return; done=true; cb(); };
@@ -8777,13 +8779,13 @@ function capBuild(D){
   if(dd.maxIdx>=0){ for(var j=dd.maxIdx+1;j<pts.length;j++){ if(eqs[j]>=dd.maxPicoVal-0.004){ dd.maxRecup=pts[j].d; break; } } }
   var last=pts.length?pts[pts.length-1]:null;
   dd.atual=last?last.dd:0; dd.atualPct=last?last.ddPct:0; dd.pico=peakDate; dd.desdePico=pts.length-1-peakIdx;
-  // CDI (só gestor): quanto o mesmo capital teria rendido a 100% do CDI, com os mesmos aportes e saques
+  // CDI (gestor completo; operador Método 1 só a referência): quanto o mesmo capital teria rendido a 100% do CDI, com os mesmos aportes e saques
   var cdi=null;
-  if(capRole()==='gestor'&&modo!=='resultado'&&cdiSrc()!=='none'&&pts.length){
+  if(capCdiMode()&&modo!=='resultado'&&modo!=='metodo2'&&cdiSrc()!=='none'&&pts.length){
     var prev=ini||cut||pts[0].d, v=base, arr=[];
     pts.forEach(function(x){ v=v*cdiFactor(prev,x.d)+(x.mov||0); arr.push(v); prev=x.d; });
     var cdiFim=arr[arr.length-1], ref=base+pts.reduce(function(a,x){return a+(x.mov||0);},0);
-    cdi={pts:arr,fim:cdiFim,ref:ref,src:cdiSrc(),ate:CDI.ate};
+    cdi={pts:arr,fim:cdiFim,ref:ref,src:cdiSrc(),ate:CDI.ate,neutro:capCdiMode()==='neutro'};
     if(ref>0){ cdi.resPct=(cap-ref)/ref*100; cdi.cdiPct=(cdiFim-ref)/ref*100; cdi.pp=cdi.resPct-cdi.cdiPct; cdi.exc=cap-cdiFim; }
   }
   return {pts:pts,base:base,cap:cap,res:somaRes+((aj&&!comoBase&&aj.data_ref<=today())?delta:0),pico:pico,dias:nOp,diasNota:nNota,modo:modo,inicio:ini||(comoBase&&pts.length?pts[0].d:null),aj:aj,dd:dd,cdi:cdi,comoBase:comoBase,delta:delta};
@@ -8804,7 +8806,7 @@ function capSvg(S){
   var ref=ab?Y(S.base):Y(mn);
   h+='<path d="'+line+' L'+X(n-1).toFixed(1)+' '+ref.toFixed(1)+' L'+X(0).toFixed(1)+' '+ref.toFixed(1)+' Z" fill="var(--teal)" opacity=".10"/>';
   h+='<path d="'+line+'" fill="none" stroke="var(--teal)" stroke-width="2" stroke-linejoin="round"/>';
-  if(cdiV&&cdiV.length===n){ h+='<path d="'+cdiV.map(function(v,i){return (i?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1);}).join(' ')+'" fill="none" stroke="var(--warn)" stroke-width="1.6" stroke-dasharray="6 4" stroke-linejoin="round"><title>Capital a 100% do CDI</title></path>'; }
+  if(cdiV&&cdiV.length===n){ h+='<path d="'+cdiV.map(function(v,i){return (i?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1);}).join(' ')+'" fill="none" stroke="'+(S.cdi&&S.cdi.neutro?'var(--tx2)':'var(--warn)')+'" stroke-width="1.6" stroke-dasharray="6 4" stroke-linejoin="round"><title>Capital a 100% do CDI</title></path>'; }
   var step=Math.max(1,Math.ceil(n/7));
   pts.forEach(function(x,i){
     var cx=X(i).toFixed(1), cy=Y(x.cap).toFixed(1);
@@ -8826,6 +8828,7 @@ function capDdKpis(S){
 }
 function capCdiKpis(S){
   var c=S.cdi; if(!c||c.ref<=0||c.pp===undefined) return '';
+  if(c.neutro) return '<div class="kcard"><div class="klbl">Capital a 100% do CDI</div><div class="kval" style="font-size:1.05rem;color:var(--tx2)">'+fmtR(c.fim)+'</div><div class="ksub">referência · CDI '+capPct(c.cdiPct)+' no período, bruto de IR</div></div>';
   return '<div class="kcard ka"><div class="klbl">Capital a 100% do CDI</div><div class="kval" style="font-size:1.05rem">'+fmtR(c.fim)+'</div><div class="ksub">CDI '+capPct(c.cdiPct)+' no período</div></div>'+
     '<div class="kcard '+(c.exc>=0?'kg':'ks')+'"><div class="klbl">Capital vs CDI</div><div class="kval" style="font-size:1.05rem;color:'+(c.exc>=0?'var(--gain)':'var(--stop)')+'">'+(c.exc>=0?'+':'')+fmtR(c.exc)+'</div><div class="ksub">'+(c.pp>=0?'+':'')+c.pp.toFixed(2).replace('.',',')+' p.p. · resultado '+capPct(c.resPct)+'</div></div>';
 }
@@ -8836,6 +8839,10 @@ function capM2Kpi(D){
   }catch(e){ return ''; }
 }
 function capCdiBar(S){
+  if(capCdiMode()==='neutro'){
+    if(!S.cdi||cdiSrc()!=='bcb') return '';
+    return '<div style="font-family:var(--mono);font-size:.72rem;color:var(--tx3);margin-bottom:.8rem">CDI de referência (Banco Central, série 12, até '+fmtDate(CDI.ate)+'): é só um ponto de comparação de prazo, bruto de imposto. Não é meta nem parâmetro de risco.</div>';
+  }
   if(capRole()!=='gestor'||S.modo==='resultado') return '';
   var src=cdiSrc(), txt;
   if(src==='bcb') txt='CDI: Banco Central (série 12) até '+fmtDate(CDI.ate)+'. Dias sem divulgação ainda não rendem.';
@@ -8963,7 +8970,7 @@ function capRender2(){
   notasEnsure(function(){ capCollect(function(D){
     var first=null; (D.ops||[]).concat(D.aportes||[]).forEach(function(o){ if(!first||o.date<first) first=o.date; });
     var from=(D.p&&D.p.data_inicio)||((first&&D.aj&&D.aj.data_ref>first)?first:((D.aj&&D.aj.data_ref)||first))||today();
-    cdiEnsure(from,function(){ capDraw(D); });
+    if(!capCdiMode()||(D.p&&capRole()!=='gestor')) capDraw(D); else cdiEnsure(from,function(){ capDraw(D); });
   }); });
 }
 
