@@ -2045,6 +2045,8 @@ tick();setInterval(tick,1000);
 // NAV
 var curPage='today';
 function nav(page){
+  // Gestor não opera: telas pessoais de operação desativadas (menu e atalhos)
+  if(typeof currentProfile!=='undefined'&&currentProfile&&currentProfile.role==='gestor'&&['today','history','analytics','stats'].indexOf(page)>=0) page='mesa';
   document.querySelectorAll('.pg').forEach(function(p){p.classList.remove('on');});
   document.querySelectorAll('.sb-item').forEach(function(i){i.classList.remove('on');});
   var pg=$id('page-'+page);if(pg)pg.classList.add('on');
@@ -6603,7 +6605,7 @@ function renderPnl(){
 
 // Pages visible per role
 var ROLE_PAGES = {
-  gestor:  ['today','history','analytics','stats','capital','mesa','metas','diario','pnl','news','estudos','metodo2admin','notas','jornada','exportmesa','certificados','perfil','export','config'],
+  gestor:  ['mesa','capital','metas','diario','pnl','news','estudos','metodo2admin','notas','jornada','exportmesa','certificados','perfil','export','config'],
   trader:  ['today','history','analytics','stats','capital','diario','pnl','news','estudos','jornada','perfil'],
   diretor: ['mesa','metas','diario','pnl','news','estudos','exportmesa','certificados','perfil'],
   apuracao: ['today','history','analytics','stats','capital','mesa','metas','diario','pnl','news','estudos','jornada','exportmesa','perfil'],
@@ -6613,7 +6615,7 @@ var ROLE_PAGES = {
 
 // Nav items to show per role
 var ROLE_NAV = {
-  gestor:  ['today','history','analytics','stats','capital','mesa','metas','diario','pnl','news','estudos','metodo2admin','notas','jornada','exportmesa','certificados','perfil','export','config'],
+  gestor:  ['mesa','capital','metas','diario','pnl','news','estudos','metodo2admin','notas','jornada','exportmesa','certificados','perfil','export','config'],
   trader:  ['today','history','analytics','stats','capital','diario','pnl','news','estudos','jornada','perfil'],
   diretor: ['mesa','metas','diario','pnl','news','estudos','exportmesa','certificados','perfil'],
   apuracao: ['today','history','analytics','stats','capital','mesa','metas','diario','pnl','news','estudos','jornada','exportmesa','perfil'],
@@ -6695,7 +6697,7 @@ function initRoleSystem(){
   applyRoleUI();
   // Navigate to first allowed page for this role
   var role=getRole();
-  var firstPage=isDirLike(role)?'mesa':role==='viewer'?'news':role==='metodo2'?'metodo2':role==='trader'?'today':'today';
+  var firstPage=isDirLike(role)?'mesa':role==='viewer'?'news':role==='metodo2'?'metodo2':role==='trader'?'today':role==='gestor'?'mesa':'today';
   nav(firstPage);
 }
 
@@ -8731,14 +8733,16 @@ function capRender2(){
     else {
       wrap.style.display='flex';
       var fill=function(profiles){
-        var sel=$id('cap-person-sel'); if(!sel) return; var h='<option value="">— Meu capital —</option>';
+        var sel=$id('cap-person-sel'); if(!sel) return; var h='<option value="">— Selecione um operador —</option>';
         profiles.forEach(function(p){ if(p.id===currentUser.id) return; h+='<option value="'+p.id+'">'+esc(p.name||p.id)+' ('+esc(p.role||'')+')</option>'; });
         sel.innerHTML=h; sel.value=CAP.uid||'';
       };
       if(gestorProfiles.length) fill(gestorProfiles); else if(supabase) supabase.from('profiles').select('*').order('name').then(function(r){ gestorProfiles=(r&&r.data)||[]; fill(gestorProfiles); });
     }
   }
-  var box=$id('cap-body'); if(box&&!box.innerHTML) box.innerHTML='<div style="font-family:var(--mono);font-size:.74rem;color:var(--tx3);padding:1rem">Carregando…</div>';
+  var box=$id('cap-body');
+  if(capRole()==='gestor'&&!CAP.uid){ if(box) box.innerHTML='<div style="font-family:var(--mono);font-size:.74rem;color:var(--tx3);padding:1rem">Selecione um operador no topo para ver a evolução do capital dele.</div>'; return; }
+  if(box&&!box.innerHTML) box.innerHTML='<div style="font-family:var(--mono);font-size:.74rem;color:var(--tx3);padding:1rem">Carregando…</div>';
   notasEnsure(function(){ capCollect(capDraw); });
 }
 
