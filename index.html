@@ -7729,7 +7729,7 @@ function m2OpsTableHtml(ops){
     var tot=0,g=0,st=0;
     arr.forEach(function(o){
       var v=o.tipo==='GAIN'?(o.val||0):-(o.val||0);tot+=v;if(!o.nota){if(o.tipo==='GAIN')g++;else st++;}
-      if(o.nota){ h+='<tr style="border-top:1px solid var(--b1);background:var(--tealdim)"><td style="padding:.3rem .35rem">'+fmtDate(d)+'</td><td colspan="2" style="color:var(--teal)">Ajuste pela nota '+esc((o.nrs||[]).join(", "))+'</td><td style="text-align:right">custos reais</td><td style="text-align:right;color:'+(v>=0?'var(--gain)':'var(--stop)')+'">'+fmtR(v)+'</td></tr>'; return; }
+      if(o.nota){ h+='<tr style="border-top:1px solid var(--b1);background:var(--tealdim)"><td style="padding:.3rem .35rem">'+fmtDate(d)+'</td><td colspan="2" style="color:var(--teal)">Ajuste pela nota '+esc((o.nrs||[]).join(", "))+'</td><td style="text-align:right">custos e IRRF reais</td><td style="text-align:right;color:'+(v>=0?'var(--gain)':'var(--stop)')+'">'+fmtR(v)+'</td></tr>'; return; }
       h+='<tr style="border-top:1px solid var(--b1)"><td style="padding:.3rem .35rem">'+fmtDate(d)+'</td><td>'+(o.time||'')+'</td><td style="color:'+(o.tipo==='GAIN'?'var(--gain)':'var(--stop)')+'">'+o.tipo+'</td><td style="text-align:right">'+(o.tipo==='GAIN'?'+':'-')+(o.pts||0)+'</td><td style="text-align:right;color:'+(v>=0?'var(--gain)':'var(--stop)')+'">'+fmtR(v)+'</td></tr>';
     });
     h+='<tr style="background:var(--bg);font-weight:700"><td style="padding:.35rem" colspan="2">Total '+fmtDate(d)+'</td><td>'+g+'G/'+st+'S</td><td></td><td style="text-align:right;color:'+(tot>=0?'var(--gain)':'var(--stop)')+'">'+fmtR(tot)+'</td></tr>';
@@ -8277,7 +8277,7 @@ function m2ImpConfirm(){
 // Gestor importa o PDF; o operador vê o fechamento líquido do dia anterior;
 // no Método 2 o resultado do dia passa a ser o líquido da nota (EOD, colchão, saque).
 // ══════════════════════════════════════════════════════════════════════
-var NOTA_EOD_IRRF=false;   // false: EOD/saldo usa "Total líquido (#)" = bruto − custos (IRRF é antecipação de IR, não custo). true: usa o líquido da nota (após IRRF).
+var NOTA_EOD_IRRF=true;    // true: EOD/capital/saque usam o líquido da nota (o que cai na conta, já sem o IRRF retido) e batem com o extrato. false: usam bruto − custos (IRRF tratado como imposto a compensar).
 var NOTAS_DIA={};          // { user_id: { 'AAAA-MM-DD': {bruto,custos,irrf,liquido,liquido_nota,contratos,nrs:[...]} } }
 var NOTAS_T=0;
 var NOTAS_ST={files:[],itens:[],profiles:[],contas:{},lista:[],pend:[],msg:''};
