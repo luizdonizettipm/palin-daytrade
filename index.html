@@ -1335,6 +1335,19 @@ td{font-family:var(--mono);font-size:.84rem;padding:.65rem 1rem;vertical-align:m
         </div>
       </div>
     </div>
+    <div class="sec" style="margin:0;grid-column:1/-1"><div class="sec-head"><div class="sec-title">💾 Backup completo (só gestor)</div></div>
+      <div class="sec-body">
+        <p style="font-family:var(--mono);font-size:.78rem;color:var(--tx2);line-height:1.75;margin-bottom:1rem">
+          Baixa um arquivo único (.json) com os dados de todas as tabelas do sistema que o seu usuário consegue ler: operações, aportes, notas, capital, ajustes, metas, diário, Método 2, Jornada e demais. O botão só lê, não grava nem apaga nada.<br>
+          Guarde o arquivo no Drive da empresa. As imagens do diário não vão dentro do arquivo (só os links), e logins e permissões do banco ficam de fora.
+        </p>
+        <div style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:center">
+          <button class="btn btn-t" id="bkp-btn" onclick="bkpRodar()">💾 Gerar backup completo</button>
+          <div style="font-family:var(--mono);font-size:.78rem;color:var(--tx2)">Último backup baixado neste navegador: <span id="bkp-ultimo" style="color:var(--acc);font-weight:700">nunca</span></div>
+        </div>
+        <div id="bkp-status" style="font-family:var(--mono);font-size:.76rem;color:var(--tx2);margin-top:.9rem;line-height:1.7"></div>
+      </div>
+    </div>
     </div>
     </div>
     <div class="sec" style="margin:0"><div class="sec-head"><div class="sec-title">Sobre v3</div></div>
@@ -3143,7 +3156,63 @@ function renderExpPreview(){
   var lbl=$id('exp-acct-lbl');if(lbl)lbl.textContent=curAccount.toUpperCase();
 }
 // CONFIG
+// ── Backup completo (só gestor): lê todas as tabelas do sistema que o usuário enxerga e baixa um .json. Somente leitura.
+var BKP_TABELAS=['profiles','operations','traders','trader_ops','director_ops','deposits','capital_ajustes','notas_corretagem','notas_contas','goals','goals_history','settings','diary','options','cadastros','perfis_operador','metodo2_participantes','metodo2_saques','estudos','estudos_aberturas','estudos_progresso','jornada_config','jornada_modulos','jornada_questoes','jornada_gabarito','jornada_limites','jornada_dias','jornada_tentativas','jornada_jogador','jornada_staff','jornada_xp_eventos'];
+var BKP={rodando:false};
+function bkpTabelaLer(t,cb){
+  var out=[], pg=0, SZ=1000, ord=true;
+  (function next(){
+    var q=supabase.from(t).select('*'); if(ord) q=q.order('id');
+    q.range(pg*SZ,pg*SZ+SZ-1).then(function(r){
+      if(r&&r.error){
+        if(ord&&pg===0){ ord=false; next(); return; }   // tabela sem coluna id: tenta de novo sem ordenar
+        cb(out,r.error.message||String(r.error)); return;
+      }
+      var d=(r&&r.data)||[]; out=out.concat(d);
+      if(d.length<SZ) cb(out,null); else { pg++; next(); }
+    });
+  })();
+}
+function bkpMostraUltimo(){
+  var e=$id('bkp-ultimo'); if(!e) return;
+  var v=null; try{ v=localStorage.getItem('dt_bkp_ultimo'); }catch(x){}
+  e.textContent=v?v:'nunca';
+}
+function bkpRodar(){
+  if(getRole()!=='gestor'||!supabase||!currentUser){ toast('Só o gestor, conectado ao banco, pode gerar o backup','s'); return; }
+  if(BKP.rodando) return; BKP.rodando=true;
+  var btn=$id('bkp-btn'), st=$id('bkp-status'); if(btn) btn.disabled=true;
+  var res={}, i=0, tot=BKP_TABELAS.length;
+  (function next(){
+    if(i>=tot){ fim(); return; }
+    var t=BKP_TABELAS[i++];
+    if(st) st.textContent='Lendo '+t+' ('+i+' de '+tot+')…';
+    bkpTabelaLer(t,function(rows,err){ res[t]={linhas:rows.length,erro:err,dados:rows}; next(); });
+  })();
+  function fim(){
+    var agora=new Date(), pad=function(n){ return n<10?'0'+n:''+n; };
+    var carimbo=agora.getFullYear()+'-'+pad(agora.getMonth()+1)+'-'+pad(agora.getDate())+'_'+pad(agora.getHours())+pad(agora.getMinutes());
+    var obj={meta:{sistema:'Day Trade PMinvest Pro',tipo:'backup completo (somente dados das tabelas)',gerado_em:agora.toISOString(),gerado_por:currentUser.email||currentUser.id,observacao:'Contém só o que o usuário gerador consegue ler. Não inclui logins, permissões (RLS), funções nem as imagens do diário (só os links).'},resumo:{},tabelas:{}};
+    var totalLinhas=0, comErro=0, h='<table style="border-collapse:collapse;font-family:var(--mono);font-size:.76rem">';
+    BKP_TABELAS.forEach(function(t){
+      var r=res[t]; obj.resumo[t]={linhas:r.linhas,erro:r.erro}; if(!r.erro||r.linhas) obj.tabelas[t]=r.dados;
+      totalLinhas+=r.linhas; if(r.erro) comErro++;
+      h+='<tr><td style="padding:.15rem .8rem .15rem 0;color:'+(r.erro?'var(--stop)':'var(--tx2)')+'">'+(r.erro?'✕ ':'✓ ')+t+'</td><td style="text-align:right;padding-right:.8rem">'+r.linhas+' linhas</td><td style="color:var(--stop)">'+(r.erro?esc(r.erro):'')+'</td></tr>';
+    });
+    h+='</table>';
+    var json=JSON.stringify(obj), nome='backup_palin_'+carimbo+'.json';
+    dl(new Blob([json],{type:'application/json'}),nome);
+    var mb=(json.length/1048576).toFixed(2).replace('.',',');
+    if(st) st.innerHTML='<div style="color:var(--gain);margin-bottom:.5rem"><b>Backup baixado:</b> '+nome+' · '+totalLinhas+' linhas · '+mb+' MB</div>'+h+
+      (comErro?'<div style="color:var(--warn);margin-top:.5rem">'+comErro+' tabela(s) com ✕ não foram lidas: ou não existem no banco (SQL ainda não rodado) ou o seu usuário não tem permissão de leitura. Confira se alguma delas deveria ter dados.</div>':'');
+    try{ localStorage.setItem('dt_bkp_ultimo',fmtDate(carimbo.slice(0,10))+' às '+pad(agora.getHours())+':'+pad(agora.getMinutes())); }catch(x){}
+    bkpMostraUltimo(); BKP.rodando=false; if(btn) btn.disabled=false;
+    toast('Backup baixado: '+totalLinhas+' linhas','g');
+  }
+}
+
 function renderConfig(){
+  try{ bkpMostraUltimo(); }catch(e){}
   loadCFG();
   // Account labels
   var acctLabel=curAccount.toUpperCase();
